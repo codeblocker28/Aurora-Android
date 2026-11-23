@@ -32,7 +32,11 @@ jobs:
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses
+          sdkmanager_license_status=${PIPESTATUS[1]}
+          set -o pipefail
+          test "$sdkmanager_license_status" -eq 0
           "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-35" \
