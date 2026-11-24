@@ -31,4 +31,16 @@ class ControllerCommandQueueTest {
 
         assertEquals(listOf("connected:play"), dispatched)
     }
+
+    @Test
+    fun `latest selection replaces earlier selection while connecting`() {
+        val queue = ControllerCommandQueue<String>()
+        val dispatched = mutableListOf<String>()
+
+        queue.dispatch({ controller -> dispatched += "$controller:track-a" }, replacesSelection = true)
+        queue.dispatch({ controller -> dispatched += "$controller:track-b" }, replacesSelection = true)
+        queue.attach("connected")
+
+        assertEquals(listOf("connected:track-b"), dispatched)
+    }
 }
