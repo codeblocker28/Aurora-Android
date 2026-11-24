@@ -5,6 +5,7 @@ import dev.aurora.player.data.library.AuroraDatabase
 import dev.aurora.player.data.library.MediaStoreLibraryRepository
 import dev.aurora.player.playback.OutputMonitor
 import dev.aurora.player.playback.PlaybackClient
+import dev.aurora.player.playback.PlaybackController
 import dev.aurora.player.playback.SourceFormatReader
 import dev.aurora.player.playback.SignalPathRepository
 
@@ -26,6 +27,6 @@ class AuroraApplication : Application() {
 data class AppContainer(
     val library: MediaStoreLibraryRepository,
     val signalPath: SignalPathRepository,
-    val playback: PlaybackClient,
+    val playback: PlaybackController,
     val sourceFormatReader: SourceFormatReader
 )
