@@ -7,17 +7,22 @@ package dev.aurora.player.playback
  */
 internal class ControllerCommandQueue<C> {
     private var controller: C? = null
-    private val pending = mutableListOf<(C) -> Unit>()
+    private var pendingSelection: ((C) -> Unit)? = null
+    private val pendingControls = mutableListOf<(C) -> Unit>()
 
-    fun dispatch(command: (C) -> Unit) {
-        controller?.let(command) ?: pending.add(command)
+    fun dispatch(command: (C) -> Unit) = dispatch(command, replacesSelection = false)
+
+    fun dispatch(command: (C) -> Unit, replacesSelection: Boolean) {
+        controller?.let(command) ?: if (replacesSelection) pendingSelection = command else pendingControls.add(command)
     }
 
     fun attach(connectedController: C) {
         controller = connectedController
-        val commands = pending.toList()
-        pending.clear()
-        commands.forEach { it(connectedController) }
+        pendingSelection?.invoke(connectedController)
+        pendingSelection = null
+        val controls = pendingControls.toList()
+        pendingControls.clear()
+        controls.forEach { it(connectedController) }
     }
 
     fun detach() {
@@ -25,9 +30,10 @@ internal class ControllerCommandQueue<C> {
     }
 
     fun clear() {
-        pending.clear()
+        pendingSelection = null
+        pendingControls.clear()
         controller = null
     }
 
-    val hasPendingCommands: Boolean get() = pending.isNotEmpty()
+    val hasPendingCommands: Boolean get() = pendingSelection != null || pendingControls.isNotEmpty()
 }

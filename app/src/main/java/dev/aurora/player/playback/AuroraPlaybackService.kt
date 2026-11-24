@@ -60,6 +60,7 @@ class AuroraPlaybackService : MediaSessionService() {
     }
     override fun onTaskRemoved(rootIntent: Intent?) { if (session?.player?.playWhenReady != true) stopSelf() }
     override fun onDestroy() {
+        Log.d(TAG, "MediaSessionService destroyed")
         unregisterReceiver(routeLossReceiver)
         session?.run { player.removeListener(playerListener); player.release(); release() }
         session = null

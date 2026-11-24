@@ -69,6 +69,8 @@ class AuroraViewModel(private val container: AppContainer) : ViewModel() {
     fun seekTo(positionMs: Long) = container.playback.seekTo(positionMs)
     fun skipNext() = container.playback.skipNext()
     fun skipPrevious() = container.playback.skipPrevious()
+    fun toggleShuffle() = container.playback.toggleShuffle()
+    fun cycleRepeatMode() = container.playback.cycleRepeatMode()
     override fun onCleared() { container.playback.release(); super.onCleared() }
 }
 class AuroraViewModelFactory(private val container: AppContainer) : ViewModelProvider.Factory {
