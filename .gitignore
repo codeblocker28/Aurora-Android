@@ -1,0 +1,35 @@
+# Android and Gradle machine-local files
+local.properties
+.gradle/
+**/build/
+**/.cxx/
+attachments/
+
+# Workspace-local Android toolchains and caches
+.android-sdk/
+.android-user/
+.gradle-user/
+.gradle-dist/
+.toolchains/
+.toolchain-cache/
+.gradle-proxy.init.gradle
+
+# Local Android signing material
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+keystore.properties
+signing.properties
+
+# Local credentials and private configuration
+.env
+.env.*
+!.env.example
+*.key
+*.p8
+*.p12
+*.pfx
+service-account*.json
+credentials.json

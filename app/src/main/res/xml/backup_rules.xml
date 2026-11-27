@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Diagnostics may include device and playback details. -->
+    <exclude domain="sharedpref" path="lifecycle_diagnostics.xml" />
+</full-backup-content>

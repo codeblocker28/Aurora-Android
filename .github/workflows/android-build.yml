@@ -1,0 +1,133 @@
+name: Android debug build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - publication-candidate
+      - publication-security-candidate
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    name: Test and assemble debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Install pinned Android build dependencies
+        shell: bash
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          sdkmanager_license_status=${PIPESTATUS[1]}
+          set -o pipefail
+          test "$sdkmanager_license_status" -eq 0
+          "$SDKMANAGER" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.0.12077973" \
+            "cmake;3.22.1"
+
+      - name: Validate native FLAC PCM references
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes ffmpeg
+          fi
+          cmake -S tests/native -B /tmp/aurora-native-validation -G Ninja
+          cmake --build /tmp/aurora-native-validation --parallel
+          ctest --test-dir /tmp/aurora-native-validation --output-on-failure
+
+      - name: Configure development signing
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AURORA_DEBUG_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.AURORA_DEBUG_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AURORA_DEBUG_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.AURORA_DEBUG_KEY_PASSWORD }}
+        run: |
+          configured=0
+          for value in "$KEYSTORE_BASE64" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD"; do
+            if [ -n "$value" ]; then configured=$((configured + 1)); fi
+          done
+          if [ "$configured" -eq 0 ]; then
+            echo '::warning::Persistent signing secrets are not configured. This APK uses an ephemeral debug key and cannot be relied on to update another build.'
+            echo 'artifact_name=Aurora-debug-ephemeral-signing' >> "$GITHUB_OUTPUT"
+          elif [ "$configured" -ne 4 ]; then
+            echo '::error::Incomplete development signing secrets; all four are required.'
+            exit 1
+          else
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/aurora-debug-signing.jks"
+            test -s "$RUNNER_TEMP/aurora-debug-signing.jks"
+            echo "AURORA_SIGNING_STORE_FILE=$RUNNER_TEMP/aurora-debug-signing.jks" >> "$GITHUB_ENV"
+            echo 'artifact_name=Aurora-debug-persistent-signing' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test and package debug build
+        shell: bash
+        env:
+          AURORA_SIGNING_STORE_PASSWORD: ${{ secrets.AURORA_DEBUG_STORE_PASSWORD }}
+          AURORA_SIGNING_KEY_ALIAS: ${{ secrets.AURORA_DEBUG_KEY_ALIAS }}
+          AURORA_SIGNING_KEY_PASSWORD: ${{ secrets.AURORA_DEBUG_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Verify APK signing certificate
+        shell: bash
+        run: |
+          "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Remove temporary signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/aurora-debug-signing.jks"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.signing.outputs.artifact_name }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Package clean source and commit history
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/aurora-source"
+          git archive --format=zip --output="$RUNNER_TEMP/aurora-source/Aurora-source.zip" HEAD
+          git bundle create "$RUNNER_TEMP/aurora-source/Aurora-source.bundle" HEAD
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/aurora-source/Aurora-debug.apk"
+          cd "$RUNNER_TEMP/aurora-source"
+          sha256sum Aurora-source.zip Aurora-source.bundle Aurora-debug.apk > SHA256SUMS.txt
+
+      - name: Upload clean source snapshot
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Aurora-clean-source
+          path: ${{ runner.temp }}/aurora-source/
+          if-no-files-found: error
+          retention-days: 30
