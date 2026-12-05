@@ -47,24 +47,14 @@ private val tabs = listOf(Tab("library", "Library", Icons.Default.LibraryMusic),
 @Composable
 internal fun PlaybackNavigation(state: AuroraUiState, selectedTab: String, onToggle: () -> Unit, onNext: () -> Unit,
                                 openTab: (String) -> Unit, showMini: Boolean) {
-    Column(Modifier.fillMaxWidth().background(AuroraColors.Background)) {
-        if (showMini && state.playback.hasCurrentItem) MiniPlayback(state, onToggle, onNext) { openTab("nowPlaying") }
-        Row(Modifier.fillMaxWidth().background(AuroraColors.Surface).navigationBarsPadding().selectableGroup(),
-            verticalAlignment = Alignment.CenterVertically) {
-            tabs.forEach { tab ->
-                val selected = selectedTab == tab.route
-                Column(Modifier.weight(1f).heightIn(min = 56.dp).selectable(selected = selected, role = Role.Tab, onClick = { openTab(tab.route) }),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Box(Modifier.width(56.dp).height(28.dp).clip(AuroraShapes.large)
-                        .background(if (selected) AuroraColors.SelectedContainer else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
-                        Icon(tab.icon, contentDescription = null, modifier = Modifier.size(21.dp), tint = if (selected) AuroraColors.Accent else AuroraColors.SecondaryText)
-                    }
-                    Text(tab.label, style = AuroraType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (selected) AuroraColors.Accent else AuroraColors.SecondaryText)
-                }
-            }
-        }
-    }
+    dev.aurora.player.ui.components.AuroraShellBottomBar(
+        state = state,
+        selectedTab = selectedTab,
+        onTogglePlayPause = onToggle,
+        onSkipNext = onNext,
+        onSelectTab = openTab,
+        showMiniPlayer = showMini
+    )
 }
 
 @Composable

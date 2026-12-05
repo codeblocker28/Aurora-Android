@@ -103,57 +103,7 @@ private val AuroraPanel = dev.aurora.player.ui.design.AuroraColors.Surface
 private val AuroraMint = dev.aurora.player.ui.design.AuroraColors.Accent
 
 @Composable fun AuroraRoot(viewModel: AuroraViewModel) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val externalNavigation by viewModel.externalNavigation.collectAsStateWithLifecycle()
-    val folders by viewModel.folders.collectAsStateWithLifecycle()
-    val folderMembers by viewModel.folderMembers.collectAsStateWithLifecycle()
-    val folderNodes by viewModel.folderNodes.collectAsStateWithLifecycle()
-    val navController = rememberNavController()
-    val entry by navController.currentBackStackEntryAsState()
-    val openTab: (String) -> Unit = openTab@ { route ->
-        if (entry?.destination?.route == route) return@openTab
-        if (route == "library") navController.popBackStack("library", false)
-        else navController.navigate(route) { popUpTo("library"); launchSingleTop = true }
-    }
-    androidx.compose.runtime.LaunchedEffect(externalNavigation) {
-        if (externalNavigation > 0) {
-            navController.navigate("nowPlaying") { launchSingleTop = true }
-            viewModel.consumeExternalNavigation()
-        }
-    }
-    androidx.compose.runtime.LaunchedEffect(entry?.destination?.route) {
-        entry?.destination?.route?.let { Log.d("AURORA_AUDIO", "Navigation destination=$it") }
-    }
-    dev.aurora.player.ui.design.AuroraTheme {
-        Surface(Modifier.fillMaxSize().auroraSafeArea(), color = AuroraBlack) {
-            NavHost(navController, startDestination = "library") {
-                composable("library") { LibraryScreen(state, viewModel::search, { track ->
-                    viewModel.play(track)
-                    navController.navigate("nowPlaying") { launchSingleTop = true }
-                }, viewModel::togglePlayPause, viewModel::skipNext, viewModel::queueTracks, viewModel::toggleFavorite, { navController.navigate("signalPath") { launchSingleTop = true } }, openTab, { navController.navigate("settings") { launchSingleTop = true } }, folders, folderMembers, folderNodes) { list, index ->
-                    viewModel.playPlaylist(list, index)
-                    navController.navigate("nowPlaying") { launchSingleTop = true }
-                } }
-                composable("queue") { QueueScreen(state, { index -> viewModel.playQueueEntry(index, state.playback.queueRevision) }, viewModel::togglePlayPause, openTab, viewModel::skipNext, viewModel::queueTracks, viewModel::removeQueueEntry, viewModel::moveQueueEntry, viewModel::clearUpcoming, viewModel::toggleShuffle, viewModel::cycleRepeatMode) }
-                composable("playlists") { PlaylistsScreen(state, viewModel, openTab) }
-                composable("settings") {
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    SettingsScreen({ navController.popBackStack() }, { navController.navigate(it) }, state.libraryError) { uri ->
-                        viewModel.openAudio(context, uri)
-                    }
-                }
-                composable("musicFolders") { MusicFoldersScreen(viewModel) { navController.popBackStack() } }
-                composable("profiles") { AudioProfilesScreen { navController.popBackStack() } }
-                composable("about") { AboutAuroraScreen { navController.popBackStack() } }
-                composable("signalPath") { SignalPathScreen(state.path) { navController.popBackStack() } }
-                composable("nowPlaying") { Scaffold(bottomBar = { PlaybackNavigation(state, "nowPlaying", viewModel::togglePlayPause, viewModel::skipNext, openTab, showMini = false) }) { padding -> Box(Modifier.padding(padding).consumeWindowInsets(padding)) { NowPlayingScreen(state.path, state.nowPlaying, state.playback.positionMs, state.playback.durationMs, state.playback.isPlaying, state.playback.error, state.playback.canSkipPrevious, state.playback.canSkipNext, state.playback.canShuffle, state.playback.canRepeat, state.playback.shuffleEnabled, state.playback.repeatMode, viewModel::seekTo, viewModel::togglePlayPause, viewModel::skipPrevious, viewModel::skipNext, viewModel::toggleShuffle, viewModel::cycleRepeatMode, viewModel::toggleFavorite, { openTab("queue") }, { navController.navigate("signalPath") { launchSingleTop = true } }, { navController.navigate("lifecycleDiagnostics") { launchSingleTop = true } }, { navController.popBackStack() }) } } }
-                if (BuildConfig.DEBUG) composable("diagnostics") { DiagnosticsScreen(state, { navController.popBackStack() }, { navController.navigate("nativeDecoder") }) }
-                if (BuildConfig.DEBUG) composable("nativeDecoder") { NativeDecoderDiagnosticsScreen { navController.popBackStack() } }
-                if (BuildConfig.DEBUG) composable("nativePlaybackTest") { NativePlaybackTestScreen { navController.popBackStack() } }
-                composable("lifecycleDiagnostics") { LifecycleDiagnosticsScreen(state) { navController.popBackStack() } }
-            }
-        }
-    }
+    dev.aurora.player.ui.navigation.AuroraNavGraph(viewModel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -251,7 +201,7 @@ private fun duration(ms: Long) = "%d:%02d".format(ms / 60_000, (ms / 1_000) % 60
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun LifecycleDiagnosticsScreen(state: AuroraUiState, back: () -> Unit) {
+@Composable internal fun LifecycleDiagnosticsScreen(state: AuroraUiState, back: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val playback = state.playback
     val events = LifecycleDiagnostics.history()
@@ -279,7 +229,7 @@ private fun duration(ms: Long) = "%d:%02d".format(ms / 60_000, (ms / 1_000) % 60
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun DiagnosticsScreen(state: AuroraUiState, back: () -> Unit, openNativeDecoder: () -> Unit) {
+@Composable internal fun DiagnosticsScreen(state: AuroraUiState, back: () -> Unit, openNativeDecoder: () -> Unit) {
     val events by AudioDiagnostics.events.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val playback = state.playback
@@ -304,7 +254,7 @@ private fun duration(ms: Long) = "%d:%02d".format(ms / 60_000, (ms / 1_000) % 60
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun NativeDecoderDiagnosticsScreen(back: () -> Unit) {
+@Composable internal fun NativeDecoderDiagnosticsScreen(back: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
