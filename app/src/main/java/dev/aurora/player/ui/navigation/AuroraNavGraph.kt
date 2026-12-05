@@ -23,19 +23,19 @@ import dev.aurora.player.ui.AboutAuroraScreen
 import dev.aurora.player.ui.AudioProfilesScreen
 import dev.aurora.player.ui.AuroraViewModel
 import dev.aurora.player.ui.DiagnosticsScreen
-import dev.aurora.player.ui.LibraryScreen
 import dev.aurora.player.ui.LifecycleDiagnosticsScreen
 import dev.aurora.player.ui.MusicFoldersScreen
 import dev.aurora.player.ui.NativeDecoderDiagnosticsScreen
 import dev.aurora.player.ui.NativePlaybackTestScreen
-import dev.aurora.player.ui.NowPlayingScreen
-import dev.aurora.player.ui.PlaylistsScreen
-import dev.aurora.player.ui.QueueScreen
 import dev.aurora.player.ui.SettingsScreen
 import dev.aurora.player.ui.SignalPathScreen
 import dev.aurora.player.ui.auroraSafeArea
 import dev.aurora.player.ui.components.AuroraShellBottomBar
 import dev.aurora.player.ui.components.AuroraSystemBanners
+import dev.aurora.player.ui.screens.LibraryScreen
+import dev.aurora.player.ui.screens.NowPlayingScreen
+import dev.aurora.player.ui.screens.PlaylistsScreen
+import dev.aurora.player.ui.screens.QueueScreen
 import dev.aurora.player.ui.theme.AuroraColors
 import dev.aurora.player.ui.theme.AuroraTheme
 
@@ -64,6 +64,7 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val folderMembers by viewModel.folderMembers.collectAsStateWithLifecycle()
     val folderNodes by viewModel.folderNodes.collectAsStateWithLifecycle()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
@@ -128,7 +129,11 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                             openSettings = { navController.navigate(AuroraRoutes.SETTINGS) { launchSingleTop = true } },
                             folders = folders,
                             folderMembers = folderMembers,
-                            folderNodes = folderNodes
+                            folderNodes = folderNodes,
+                            playlists = playlists,
+                            onAddToPlaylist = viewModel::addPlaylistTracks,
+                            onCreatePlaylist = viewModel::createPlaylist,
+                            onRescan = viewModel::refreshLibrary
                         ) { list, index ->
                             viewModel.playPlaylist(list, index)
                             navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
