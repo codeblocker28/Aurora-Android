@@ -1,5 +1,6 @@
 package dev.aurora.player.ui.navigation
 
+import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,28 +15,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import dev.aurora.player.BuildConfig
-import dev.aurora.player.ui.AboutAuroraScreen
-import dev.aurora.player.ui.AudioProfilesScreen
 import dev.aurora.player.ui.AuroraViewModel
 import dev.aurora.player.ui.DiagnosticsScreen
 import dev.aurora.player.ui.LifecycleDiagnosticsScreen
-import dev.aurora.player.ui.MusicFoldersScreen
 import dev.aurora.player.ui.NativeDecoderDiagnosticsScreen
 import dev.aurora.player.ui.NativePlaybackTestScreen
-import dev.aurora.player.ui.SettingsScreen
-import dev.aurora.player.ui.SignalPathScreen
 import dev.aurora.player.ui.auroraSafeArea
 import dev.aurora.player.ui.components.AuroraShellBottomBar
 import dev.aurora.player.ui.components.AuroraSystemBanners
+import dev.aurora.player.ui.screens.AboutAuroraScreen
+import dev.aurora.player.ui.screens.AlbumDetailScreen
+import dev.aurora.player.ui.screens.ArtistDetailScreen
+import dev.aurora.player.ui.screens.AudioOutputScreen
+import dev.aurora.player.ui.screens.AudioProfilesScreen
+import dev.aurora.player.ui.screens.AudioSignalPathScreen
 import dev.aurora.player.ui.screens.LibraryScreen
+import dev.aurora.player.ui.screens.MusicFoldersScreen
 import dev.aurora.player.ui.screens.NowPlayingScreen
+import dev.aurora.player.ui.screens.OnboardingScreen
 import dev.aurora.player.ui.screens.PlaylistsScreen
 import dev.aurora.player.ui.screens.QueueScreen
+import dev.aurora.player.ui.screens.SearchScreen
+import dev.aurora.player.ui.screens.SettingsScreen
+import dev.aurora.player.ui.screens.TrackInfoScreen
 import dev.aurora.player.ui.theme.AuroraColors
 import dev.aurora.player.ui.theme.AuroraTheme
 
@@ -51,10 +60,18 @@ object AuroraRoutes {
     const val ABOUT = "about"
     const val SIGNAL_PATH = "signalPath"
     const val SEARCH = "search"
+    const val ONBOARDING = "onboarding"
+    const val ALBUM_DETAIL = "album/{albumTitle}"
+    const val ARTIST_DETAIL = "artist/{artistName}"
+    const val TRACK_INFO = "trackInfo/{trackId}"
     const val DIAGNOSTICS = "diagnostics"
     const val NATIVE_DECODER = "nativeDecoder"
     const val NATIVE_PLAYBACK_TEST = "nativePlaybackTest"
     const val LIFECYCLE_DIAGNOSTICS = "lifecycleDiagnostics"
+
+    fun albumDetail(albumTitle: String): String = "album/${Uri.encode(albumTitle)}"
+    fun artistDetail(artistName: String): String = "artist/${Uri.encode(artistName)}"
+    fun trackInfo(trackId: Long): String = "trackInfo/$trackId"
 }
 
 @Composable
@@ -133,7 +150,10 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                             playlists = playlists,
                             onAddToPlaylist = viewModel::addPlaylistTracks,
                             onCreatePlaylist = viewModel::createPlaylist,
-                            onRescan = viewModel::refreshLibrary
+                            onRescan = viewModel::refreshLibrary,
+                            onOpenTrackInfo = { track ->
+                                navController.navigate(AuroraRoutes.trackInfo(track.mediaStoreId)) { launchSingleTop = true }
+                            }
                         ) { list, index ->
                             viewModel.playPlaylist(list, index)
                             navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
@@ -179,12 +199,111 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                         AudioProfilesScreen { navController.popBackStack() }
                     }
 
+                    composable(AuroraRoutes.AUDIO_OUTPUT) {
+                        AudioOutputScreen(state.path) { navController.popBackStack() }
+                    }
+
                     composable(AuroraRoutes.ABOUT) {
                         AboutAuroraScreen { navController.popBackStack() }
                     }
 
                     composable(AuroraRoutes.SIGNAL_PATH) {
-                        SignalPathScreen(state.path) { navController.popBackStack() }
+                        AudioSignalPathScreen(
+                            path = state.path,
+                            onOpenProfiles = { navController.navigate(AuroraRoutes.PROFILES) { launchSingleTop = true } },
+                            onOpenOutput = { navController.navigate(AuroraRoutes.AUDIO_OUTPUT) { launchSingleTop = true } },
+                            back = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(AuroraRoutes.SEARCH) {
+                        SearchScreen(
+                            tracks = state.tracks,
+                            query = state.query,
+                            currentTrackId = state.playback.mediaStoreId,
+                            isPlaying = state.playback.isPlaying,
+                            onSearch = viewModel::search,
+                            onPlayTrack = { track ->
+                                viewModel.play(track)
+                                navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
+                            },
+                            onOpenTrackInfo = { track ->
+                                navController.navigate(AuroraRoutes.trackInfo(track.mediaStoreId)) { launchSingleTop = true }
+                            },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(AuroraRoutes.ONBOARDING) {
+                        OnboardingScreen(
+                            onRequestPermission = { viewModel.refreshLibrary(); openTab(AuroraRoutes.LIBRARY) },
+                            onContinueToLibrary = { openTab(AuroraRoutes.LIBRARY) }
+                        )
+                    }
+
+                    composable(
+                        route = AuroraRoutes.ALBUM_DETAIL,
+                        arguments = listOf(navArgument("albumTitle") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val albumTitle = Uri.decode(backStackEntry.arguments?.getString("albumTitle").orEmpty())
+                        val albumTracks = state.tracks.filter { it.album.equals(albumTitle, ignoreCase = true) }
+                        AlbumDetailScreen(
+                            albumTitle = albumTitle,
+                            tracks = albumTracks,
+                            currentTrackId = state.playback.mediaStoreId,
+                            isPlaying = state.playback.isPlaying,
+                            onPlayAll = { list, index ->
+                                viewModel.playPlaylist(list, index)
+                                navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
+                            },
+                            onOpenTrackInfo = { track ->
+                                navController.navigate(AuroraRoutes.trackInfo(track.mediaStoreId)) { launchSingleTop = true }
+                            },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(
+                        route = AuroraRoutes.ARTIST_DETAIL,
+                        arguments = listOf(navArgument("artistName") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val artistName = Uri.decode(backStackEntry.arguments?.getString("artistName").orEmpty())
+                        val artistTracks = state.tracks.filter { it.artist.equals(artistName, ignoreCase = true) }
+                        ArtistDetailScreen(
+                            artistName = artistName,
+                            tracks = artistTracks,
+                            currentTrackId = state.playback.mediaStoreId,
+                            isPlaying = state.playback.isPlaying,
+                            onPlayAll = { list, index ->
+                                viewModel.playPlaylist(list, index)
+                                navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
+                            },
+                            onOpenAlbum = { album ->
+                                navController.navigate(AuroraRoutes.albumDetail(album)) { launchSingleTop = true }
+                            },
+                            onOpenTrackInfo = { track ->
+                                navController.navigate(AuroraRoutes.trackInfo(track.mediaStoreId)) { launchSingleTop = true }
+                            },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(
+                        route = AuroraRoutes.TRACK_INFO,
+                        arguments = listOf(navArgument("trackId") { type = NavType.LongType })
+                    ) { backStackEntry ->
+                        val trackId = backStackEntry.arguments?.getLong("trackId") ?: -1L
+                        val track = state.tracks.firstOrNull { it.mediaStoreId == trackId }
+                        TrackInfoScreen(
+                            track = track,
+                            path = state.path,
+                            onPlay = {
+                                viewModel.play(it)
+                                navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
+                            },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onBack = { navController.popBackStack() }
+                        )
                     }
 
                     composable(AuroraRoutes.NOW_PLAYING) {
