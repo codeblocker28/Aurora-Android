@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -43,6 +45,26 @@ android {
             keyPassword = auroraSigningValues.getValue("AURORA_SIGNING_KEY_PASSWORD")
         }
         buildTypes.getByName("debug").signingConfig = persistentDebug
+    }
+
+    val keystorePropertiesFile = rootProject.file("keystore.properties")
+    if (keystorePropertiesFile.isFile) {
+        val keystoreProperties = Properties().apply {
+            keystorePropertiesFile.inputStream().use(::load)
+        }
+        val releaseStoreFile = keystoreProperties.getProperty("storeFile")?.takeIf(String::isNotBlank)
+        val releaseStorePassword = keystoreProperties.getProperty("storePassword")?.takeIf(String::isNotBlank)
+        val releaseKeyAlias = keystoreProperties.getProperty("keyAlias")?.takeIf(String::isNotBlank)
+        val releaseKeyPassword = keystoreProperties.getProperty("keyPassword")?.takeIf(String::isNotBlank)
+        if (releaseStoreFile != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null) {
+            val releaseSigning = signingConfigs.create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+            buildTypes.getByName("release").signingConfig = releaseSigning
+        }
     }
 
     compileOptions {
