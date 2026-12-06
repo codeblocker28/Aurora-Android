@@ -3,7 +3,8 @@
 **Base Branch:** `origin/publication-security-candidate` (`b60356a`)  
 **Target Branch:** `feature/figma-ui-migration`  
 **App Version:** `0.3.0-rc.1` (`versionCode = 6`, `minSdk = 29`, `targetSdk = 35`)  
-**Report Date:** December 6, 2026
+**Report Date:** December 6, 2026  
+**Milestone Scope:** Documents the pre-merge `0.3.0-rc.1` UI migration milestone prior to `v0.4.0` enabling native FLAC playback by default in release builds.
 
 ---
 
@@ -54,7 +55,7 @@
 
 ## 4. Remaining Items Before Merging to `main` or Public Release
 
-1. **Release Signing Keystore:** `assembleRelease` currently produces `app-release-unsigned.apk`. Configure production signing credentials (`AURORA_SIGNING_STORE_FILE`, `AURORA_SIGNING_STORE_PASSWORD`, `AURORA_SIGNING_KEY_ALIAS`, `AURORA_SIGNING_KEY_PASSWORD`) out-of-band before distributing a signed release APK/AAB.
+1. **Release Signing Keystore:** `assembleRelease` produces `app-release-unsigned.apk` when `keystore.properties` is absent. Configure an untracked `keystore.properties` in the repository root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) out-of-band before distributing a signed release APK/AAB (note: `AURORA_SIGNING_STORE_FILE`, `AURORA_SIGNING_STORE_PASSWORD`, `AURORA_SIGNING_KEY_ALIAS`, and `AURORA_SIGNING_KEY_PASSWORD` are for optional CI persistent debug signing).
 2. **R8 / ProGuard Enablement (Optional Hardening):** If `isMinifyEnabled = true` is enabled for `release` in `app/build.gradle.kts`, add explicit `-keep` rules in `app/proguard-rules.pro` for JNI native entry points (`dev.aurora.player.nativeaudio.NativeFlacDecoder`, `NativePcmIntegrity`), Room entities/DAOs, and Media3/MediaSession classes, then re-verify `assembleRelease`.
 3. **Build-Tool Advisories (`docs/BUILD_TOOL_ADVISORIES.md`):** 49 OSV matches across 13 build-time Gradle plugin dependencies (including AGP 8.10.1 / KGP 1.9.25 transitive components such as Netty `4.1.110.Final`, Bouncy Castle `1.79`, Guava `33.3.1-jre`) remain documented as uncertain build-time advisories; none appear in the app runtime graph.
 4. **Third-Party Legal & Notice Review (`NOTICE`, `THIRD_PARTY_NOTICES.md`):**
