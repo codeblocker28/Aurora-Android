@@ -2,6 +2,8 @@ package dev.aurora.player.ui.navigation
 
 import android.net.Uri
 import android.util.Log
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -14,7 +16,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -89,6 +93,8 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
 
     val openTab: (String) -> Unit = openTab@{ route ->
         if (currentRoute == route) return@openTab
+        val currentLifecycle = entry?.lifecycle?.currentState
+        if (currentLifecycle != null && !currentLifecycle.isAtLeast(Lifecycle.State.RESUMED)) return@openTab
         if (route == AuroraRoutes.LIBRARY) {
             navController.popBackStack(AuroraRoutes.LIBRARY, false)
         } else {
@@ -96,6 +102,18 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                 popUpTo(AuroraRoutes.LIBRARY)
                 launchSingleTop = true
             }
+        }
+    }
+
+    val navigateIfResumed: (NavBackStackEntry, String) -> Unit = { fromEntry, route ->
+        if (fromEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            navController.navigate(route) { launchSingleTop = true }
+        }
+    }
+
+    val popIfResumed: (NavBackStackEntry) -> Unit = { fromEntry ->
+        if (fromEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            navController.popBackStack()
         }
     }
 
@@ -127,23 +145,29 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                 NavHost(
                     navController = navController,
                     startDestination = AuroraRoutes.LIBRARY,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { ExitTransition.None }
                 ) {
-                    composable(AuroraRoutes.LIBRARY) {
+                    composable(AuroraRoutes.LIBRARY) { backStackEntry ->
                         LibraryScreen(
                             state = state,
                             onSearch = viewModel::search,
                             onPlay = { track ->
-                                viewModel.play(track)
-                                navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
+                                if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                    viewModel.play(track)
+                                    navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
+                                }
                             },
                             onToggle = viewModel::togglePlayPause,
                             onNext = viewModel::skipNext,
                             onAdd = viewModel::queueTracks,
                             onFavorite = viewModel::toggleFavorite,
-                            openPath = { navController.navigate(AuroraRoutes.SIGNAL_PATH) { launchSingleTop = true } },
+                            openPath = { navigateIfResumed(backStackEntry, AuroraRoutes.SIGNAL_PATH) },
                             openTab = openTab,
-                            openSettings = { navController.navigate(AuroraRoutes.SETTINGS) { launchSingleTop = true } },
+                            openSettings = { navigateIfResumed(backStackEntry, AuroraRoutes.SETTINGS) },
                             folders = folders,
                             folderMembers = folderMembers,
                             folderNodes = folderNodes,
@@ -152,11 +176,13 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                             onCreatePlaylist = viewModel::createPlaylist,
                             onRescan = viewModel::refreshLibrary,
                             onOpenTrackInfo = { track ->
-                                navController.navigate(AuroraRoutes.trackInfo(track.mediaStoreId)) { launchSingleTop = true }
+                                navigateIfResumed(backStackEntry, AuroraRoutes.trackInfo(track.mediaStoreId))
                             }
                         ) { list, index ->
-                            viewModel.playPlaylist(list, index)
-                            navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
+                            if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                viewModel.playPlaylist(list, index)
+                                navController.navigate(AuroraRoutes.NOW_PLAYING) { launchSingleTop = true }
+                            }
                         }
                     }
 
@@ -180,39 +206,39 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                         PlaylistsScreen(state, viewModel, openTab)
                     }
 
-                    composable(AuroraRoutes.SETTINGS) {
+                    composable(AuroraRoutes.SETTINGS) { backStackEntry ->
                         val context = LocalContext.current
                         SettingsScreen(
-                            back = { navController.popBackStack() },
-                            navigate = { navController.navigate(it) },
+                            back = { popIfResumed(backStackEntry) },
+                            navigate = { route -> navigateIfResumed(backStackEntry, route) },
                             error = state.libraryError
                         ) { uri ->
                             viewModel.openAudio(context, uri)
                         }
                     }
 
-                    composable(AuroraRoutes.MUSIC_FOLDERS) {
-                        MusicFoldersScreen(viewModel) { navController.popBackStack() }
+                    composable(AuroraRoutes.MUSIC_FOLDERS) { backStackEntry ->
+                        MusicFoldersScreen(viewModel) { popIfResumed(backStackEntry) }
                     }
 
-                    composable(AuroraRoutes.PROFILES) {
-                        AudioProfilesScreen { navController.popBackStack() }
+                    composable(AuroraRoutes.PROFILES) { backStackEntry ->
+                        AudioProfilesScreen { popIfResumed(backStackEntry) }
                     }
 
-                    composable(AuroraRoutes.AUDIO_OUTPUT) {
-                        AudioOutputScreen(state.path) { navController.popBackStack() }
+                    composable(AuroraRoutes.AUDIO_OUTPUT) { backStackEntry ->
+                        AudioOutputScreen(state.path) { popIfResumed(backStackEntry) }
                     }
 
-                    composable(AuroraRoutes.ABOUT) {
-                        AboutAuroraScreen { navController.popBackStack() }
+                    composable(AuroraRoutes.ABOUT) { backStackEntry ->
+                        AboutAuroraScreen { popIfResumed(backStackEntry) }
                     }
 
-                    composable(AuroraRoutes.SIGNAL_PATH) {
+                    composable(AuroraRoutes.SIGNAL_PATH) { backStackEntry ->
                         AudioSignalPathScreen(
                             path = state.path,
-                            onOpenProfiles = { navController.navigate(AuroraRoutes.PROFILES) { launchSingleTop = true } },
-                            onOpenOutput = { navController.navigate(AuroraRoutes.AUDIO_OUTPUT) { launchSingleTop = true } },
-                            back = { navController.popBackStack() }
+                            onOpenProfiles = { navigateIfResumed(backStackEntry, AuroraRoutes.PROFILES) },
+                            onOpenOutput = { navigateIfResumed(backStackEntry, AuroraRoutes.AUDIO_OUTPUT) },
+                            back = { popIfResumed(backStackEntry) }
                         )
                     }
 
@@ -306,7 +332,7 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                         )
                     }
 
-                    composable(AuroraRoutes.NOW_PLAYING) {
+                    composable(AuroraRoutes.NOW_PLAYING) { backStackEntry ->
                         Scaffold(
                             containerColor = AuroraColors.Background,
                             bottomBar = {
@@ -346,9 +372,9 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                                     repeat = viewModel::cycleRepeatMode,
                                     onFavorite = viewModel::toggleFavorite,
                                     openQueue = { openTab(AuroraRoutes.QUEUE) },
-                                    openPath = { navController.navigate(AuroraRoutes.SIGNAL_PATH) { launchSingleTop = true } },
-                                    openDiagnostics = { navController.navigate(AuroraRoutes.LIFECYCLE_DIAGNOSTICS) { launchSingleTop = true } },
-                                    back = { navController.popBackStack() }
+                                    openPath = { navigateIfResumed(backStackEntry, AuroraRoutes.SIGNAL_PATH) },
+                                    openDiagnostics = { navigateIfResumed(backStackEntry, AuroraRoutes.LIFECYCLE_DIAGNOSTICS) },
+                                    back = { popIfResumed(backStackEntry) }
                                 )
                             }
                         }
