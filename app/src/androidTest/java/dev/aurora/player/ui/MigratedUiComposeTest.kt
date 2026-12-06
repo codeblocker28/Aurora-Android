@@ -1,10 +1,13 @@
 package dev.aurora.player.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import dev.aurora.player.BuildConfig
 import dev.aurora.player.domain.audio.ConnectionType
 import dev.aurora.player.domain.audio.FidelityStatus
@@ -110,9 +113,11 @@ class MigratedUiComposeTest {
         composeRule.onNodeWithText("Music folders").assertIsDisplayed()
         composeRule.onNodeWithText("Audio profiles").assertIsDisplayed()
         composeRule.onNodeWithText("Audio Signal Path").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("About Aurora"))
         composeRule.onNodeWithText("About Aurora").assertIsDisplayed()
 
         if (BuildConfig.DEBUG) {
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Diagnostics"))
             composeRule.onNodeWithText("Diagnostics").assertIsDisplayed()
         } else {
             composeRule.onNodeWithText("Diagnostics").assertDoesNotExist()

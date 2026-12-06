@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,7 +34,7 @@ import dev.aurora.player.ui.design.*
 
 @Composable private fun Header(title: String, back: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(back) { Icon(Icons.Default.ArrowBack, "Back", tint = AuroraColors.SecondaryText) }
+        IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = AuroraColors.SecondaryText) }
         Text(title, style = AuroraType.Heading, color = AuroraColors.Text)
     }
 }

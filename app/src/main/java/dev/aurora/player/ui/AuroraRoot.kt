@@ -27,8 +27,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
@@ -223,7 +223,7 @@ private fun duration(ms: Long) = "%d:%02d".format(ms / 60_000, (ms / 1_000) % 60
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun InfoScreen(title: String, values: List<String>, back: () -> Unit) {
-    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.Default.ArrowBack, "Back") } }, title = { Text(title) }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, title = { Text(title) }) }) { padding ->
         Column(Modifier.padding(padding).padding(20.dp)) { PathCard(title.uppercase(), values) }
     }
 }
@@ -243,7 +243,7 @@ private fun duration(ms: Long) = "%d:%02d".format(ms / 60_000, (ms / 1_000) % 60
         appendLine("Route: ${state.path.output?.type ?: "unknown"}")
         events.forEach { appendLine(it) }
     }
-    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.Default.ArrowBack, "Back") } }, title = { Text("Diagnostics") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, title = { Text("Diagnostics") }) }) { padding ->
         LazyColumn(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Button(onClick = { clipboard.setText(AnnotatedString(report)) }) { Text("Copy Diagnostics") } }
             item { Button(onClick = openNativeDecoder) { Text("Native FLAC Validation") } }
@@ -268,7 +268,7 @@ private fun duration(ms: Long) = "%d:%02d".format(ms / 60_000, (ms / 1_000) % 60
             running = false
         }
     }
-    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.Default.ArrowBack, "Back") } }, title = { Text("Native FLAC Validation") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, title = { Text("Native FLAC Validation") }) }) { padding ->
         LazyColumn(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Debug-only decoder diagnostic. It reads a selected FLAC with libFLAC and does not change Media3 playback.", style = MaterialTheme.typography.bodyMedium) }
             item { Button(enabled = !running, onClick = { picker.launch(arrayOf("audio/flac", "audio/x-flac", "application/octet-stream")) }) { Text(if (running) "Validating…" else "Select FLAC File") } }

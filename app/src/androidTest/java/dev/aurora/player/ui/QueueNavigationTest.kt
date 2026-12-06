@@ -27,7 +27,7 @@ class QueueNavigationTest {
         compose.onNode(hasText("Playlists")).performClick()
         compose.onNode(hasText("Playlists") and isSelected()).assertIsSelected().assertIsDisplayed()
         compose.onNode(hasText("Playlists") and isSelected()).performClick()
-        compose.onNode(hasText("No playlists yet. Create one to save your music.")).assertIsDisplayed()
+        compose.onNode(hasText("No playlists yet")).assertIsDisplayed()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNode(hasText("Library") and isSelected()).assertIsSelected()
         compose.onNode(hasText("Queue")).performClick()
