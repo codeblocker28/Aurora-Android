@@ -166,6 +166,8 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                             onAdd = viewModel::queueTracks,
                             onFavorite = viewModel::toggleFavorite,
                             openPath = { navigateIfResumed(backStackEntry, AuroraRoutes.SIGNAL_PATH) },
+                            openOutput = { navigateIfResumed(backStackEntry, AuroraRoutes.AUDIO_OUTPUT) },
+                            openSearch = { navigateIfResumed(backStackEntry, AuroraRoutes.SEARCH) },
                             openTab = openTab,
                             openSettings = { navigateIfResumed(backStackEntry, AuroraRoutes.SETTINGS) },
                             folders = folders,
@@ -373,8 +375,18 @@ fun AuroraNavGraph(viewModel: AuroraViewModel) {
                                     onFavorite = viewModel::toggleFavorite,
                                     openQueue = { openTab(AuroraRoutes.QUEUE) },
                                     openPath = { navigateIfResumed(backStackEntry, AuroraRoutes.SIGNAL_PATH) },
+                                    openOutput = { navigateIfResumed(backStackEntry, AuroraRoutes.AUDIO_OUTPUT) },
                                     openDiagnostics = { navigateIfResumed(backStackEntry, AuroraRoutes.LIFECYCLE_DIAGNOSTICS) },
-                                    back = { popIfResumed(backStackEntry) }
+                                    back = { popIfResumed(backStackEntry) },
+                                    queueCount = state.playback.queueSize,
+                                    playlists = playlists,
+                                    onPlayNext = { viewModel.queueTracks(listOf(it), true) },
+                                    onAddToQueue = { viewModel.queueTracks(listOf(it), false) },
+                                    onAddToPlaylist = viewModel::addPlaylistTracks,
+                                    onCreatePlaylist = viewModel::createPlaylist,
+                                    onOpenAlbum = { album -> navigateIfResumed(backStackEntry, AuroraRoutes.albumDetail(album)) },
+                                    onOpenArtist = { artist -> navigateIfResumed(backStackEntry, AuroraRoutes.artistDetail(artist)) },
+                                    onOpenTrackInfo = { track -> navigateIfResumed(backStackEntry, AuroraRoutes.trackInfo(track.mediaStoreId)) }
                                 )
                             }
                         }

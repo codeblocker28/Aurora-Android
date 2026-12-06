@@ -1,14 +1,17 @@
 package dev.aurora.player.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,13 +28,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -65,6 +77,8 @@ import dev.aurora.player.ui.LibraryDiscovery
 import dev.aurora.player.ui.LibrarySort
 import dev.aurora.player.ui.components.AddToPlaylistBottomSheet
 import dev.aurora.player.ui.components.AuroraArtwork
+import dev.aurora.player.ui.components.AuroraButton
+import dev.aurora.player.ui.components.AuroraButtonStyle
 import dev.aurora.player.ui.components.AuroraIconButton
 import dev.aurora.player.ui.components.AuroraPlayingIndicator
 import dev.aurora.player.ui.components.AuroraQualityBadge
@@ -88,6 +102,7 @@ private val LIBRARY_SECTIONS = listOf(
     "Recently played"
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
     state: AuroraUiState,
@@ -98,6 +113,8 @@ fun LibraryScreen(
     onAdd: (List<TrackEntity>, Boolean) -> Unit,
     onFavorite: (TrackEntity) -> Unit,
     openPath: () -> Unit,
+    openOutput: () -> Unit = openPath,
+    openSearch: (() -> Unit)? = null,
     openTab: (String) -> Unit,
     openSettings: () -> Unit,
     folders: List<String> = emptyList(),
@@ -117,14 +134,18 @@ fun LibraryScreen(
         routeId = engine.nativeOutput?.routedDeviceId,
         devices = state.path.availableOutputs
     )
+    val badgeDevice = observed ?: state.path.output
 
     var section by remember { mutableStateOf("Songs") }
     var order by remember { mutableStateOf(LibrarySort.TITLE) }
     var group by remember { mutableStateOf<List<TrackEntity>?>(null) }
     var menuTrack by remember { mutableStateOf<TrackEntity?>(null) }
-    var playlistTargetTrack by remember { mutableStateOf<TrackEntity?>(null) }
+    var playlistTargetTracks by remember { mutableStateOf<List<TrackEntity>?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
+
+    var multiSelectMode by remember { mutableStateOf(false) }
+    var selectedSongIds by remember { mutableStateOf(setOf<Long>()) }
 
     val tracks = remember(state.tracks, state.query, order, section) {
         val found = LibraryDiscovery.search(state.tracks, state.query)
@@ -133,6 +154,11 @@ fun LibraryScreen(
             "Recently played" -> found.filter { it.lastPlayedAt != null }.sortedByDescending { it.lastPlayedAt }
             else -> LibraryDiscovery.sort(found, order)
         }
+    }
+
+    val exitMultiSelect = {
+        multiSelectMode = false
+        selectedSongIds = emptySet()
     }
 
     Scaffold(
@@ -160,14 +186,39 @@ fun LibraryScreen(
                     modifier = Modifier.weight(1f),
                     color = AuroraColors.Text
                 )
-                TextButton(openPath) {
-                    Text(
-                        text = libraryOutputBadgeLabel(observed),
-                        style = AuroraType.Technical,
-                        color = AuroraColors.SecondaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Surface(
+                    onClick = openOutput,
+                    shape = RoundedCornerShape(50),
+                    color = AuroraColors.Elevated,
+                    border = BorderStroke(1.dp, AuroraColors.Divider)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 34.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        val outputIcon = when (badgeDevice?.type) {
+                            ConnectionType.USB -> Icons.Rounded.Usb
+                            ConnectionType.BLUETOOTH -> Icons.Rounded.BluetoothAudio
+                            ConnectionType.WIRED -> Icons.Rounded.Headphones
+                            else -> Icons.Rounded.Speaker
+                        }
+                        Icon(
+                            imageVector = outputIcon,
+                            contentDescription = null,
+                            tint = if (observed != null) AuroraColors.Accent else AuroraColors.SecondaryText,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = libraryOutputBadgeLabel(badgeDevice),
+                            style = AuroraType.Technical,
+                            color = if (observed != null) AuroraColors.Accent else AuroraColors.SecondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 AuroraIconButton(
                     icon = Icons.Rounded.Refresh,
@@ -178,7 +229,10 @@ fun LibraryScreen(
                 AuroraIconButton(
                     icon = Icons.Rounded.Search,
                     label = "Search local library",
-                    onClick = { searchOpen = !searchOpen },
+                    onClick = {
+                        if (openSearch != null) openSearch()
+                        else searchOpen = !searchOpen
+                    },
                     selected = searchOpen,
                     tint = if (searchOpen) AuroraColors.Accent else AuroraColors.SecondaryText
                 )
@@ -202,7 +256,7 @@ fun LibraryScreen(
         }
     ) { padding ->
         Column(Modifier.padding(padding)) {
-            if (searchOpen) {
+            if (searchOpen && openSearch == null) {
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = onSearch,
@@ -214,35 +268,107 @@ fun LibraryScreen(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                LIBRARY_SECTIONS.forEach { name ->
-                    val isSelected = section == name && group == null
-                    Column(
-                        modifier = Modifier
-                            .clickable { section = name; group = null }
-                            .heightIn(min = AuroraSpacing.TouchTarget)
-                            .padding(horizontal = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Bottom
-                    ) {
-                        Text(
-                            text = name,
-                            color = if (isSelected) AuroraColors.Accent else AuroraColors.SecondaryText,
-                            style = AuroraType.Body
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Box(
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    LIBRARY_SECTIONS.forEach { name ->
+                        val isSelected = section == name && group == null
+                        Column(
                             modifier = Modifier
-                                .width(32.dp)
-                                .height(2.dp)
-                                .background(if (isSelected) AuroraColors.Accent else Color.Transparent)
-                        )
+                                .width(IntrinsicSize.Max)
+                                .clickable {
+                                    section = name
+                                    group = null
+                                    if (multiSelectMode) exitMultiSelect()
+                                }
+                                .heightIn(min = AuroraSpacing.TouchTarget)
+                                .padding(horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            Text(
+                                text = name,
+                                color = if (isSelected) AuroraColors.Accent else AuroraColors.SecondaryText,
+                                style = AuroraType.Track
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.5.dp)
+                                    .background(if (isSelected) AuroraColors.Accent else Color.Transparent)
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = AuroraColors.Divider)
+            }
+
+            if (multiSelectMode) {
+                val selectedTracks = tracks.filter { it.mediaStoreId in selectedSongIds }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = AuroraColors.Elevated,
+                    shape = AuroraShapes.medium,
+                    border = BorderStroke(1.dp, AuroraColors.AccentBorder)
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${selectedSongIds.size} selected",
+                                style = AuroraType.Track,
+                                color = AuroraColors.Text
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { selectedSongIds = tracks.mapTo(HashSet()) { it.mediaStoreId } }) {
+                                    Text("Select all")
+                                }
+                                TextButton(onClick = exitMultiSelect) {
+                                    Text("Done")
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AuroraButton(
+                                label = "Add to queue",
+                                leadingIcon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                style = AuroraButtonStyle.Secondary,
+                                enabled = selectedTracks.isNotEmpty() && !state.playback.shuffleEnabled,
+                                onClick = {
+                                    onAdd(selectedTracks, false)
+                                    exitMultiSelect()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AuroraButton(
+                                label = "Add to playlist",
+                                leadingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                style = AuroraButtonStyle.Primary,
+                                enabled = selectedTracks.isNotEmpty(),
+                                onClick = {
+                                    playlistTargetTracks = selectedTracks
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (state.playback.shuffleEnabled) {
+                            Text(
+                                text = "Turn off shuffle to add tracks to the queue.",
+                                style = AuroraType.Body,
+                                color = AuroraColors.Warning
+                            )
+                        }
                     }
                 }
             }
@@ -337,12 +463,13 @@ fun LibraryScreen(
                 LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
                     items(displayList, key = { it.mediaStoreId }) { track ->
                         val current = state.playback.hasCurrentItem && state.playback.mediaStoreId == track.mediaStoreId
+                        val checked = track.mediaStoreId in selectedSongIds
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp, vertical = 1.dp)
                                 .background(
-                                    brush = if (current) {
+                                    brush = if (current || checked) {
                                         Brush.horizontalGradient(listOf(AuroraColors.SelectedContainer, Color.Transparent))
                                     } else {
                                         Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
@@ -351,7 +478,7 @@ fun LibraryScreen(
                                 )
                                 .border(
                                     width = 1.dp,
-                                    color = if (current) AuroraColors.AccentBorder else Color.Transparent,
+                                    color = if (current || checked) AuroraColors.AccentBorder else Color.Transparent,
                                     shape = AuroraShapes.medium
                                 )
                                 .heightIn(min = 64.dp),
@@ -361,13 +488,37 @@ fun LibraryScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(AuroraShapes.medium)
-                                    .clickable {
-                                        if (visible != null) onPlayFolder(displayList, displayList.indexOf(track))
-                                        else onPlay(track)
-                                    }
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (multiSelectMode) {
+                                                selectedSongIds = if (checked) {
+                                                    selectedSongIds - track.mediaStoreId
+                                                } else {
+                                                    selectedSongIds + track.mediaStoreId
+                                                }
+                                            } else if (visible != null) {
+                                                onPlayFolder(displayList, displayList.indexOf(track))
+                                            } else {
+                                                onPlay(track)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            multiSelectMode = true
+                                            selectedSongIds = selectedSongIds + track.mediaStoreId
+                                        }
+                                    )
                                     .padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (multiSelectMode) {
+                                    Icon(
+                                        imageVector = if (checked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                        contentDescription = if (checked) "Selected" else "Not selected",
+                                        tint = if (checked) AuroraColors.Accent else AuroraColors.SecondaryText,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                }
                                 Box {
                                     AuroraArtwork(track.artworkUri, "Album artwork", size = 48.dp)
                                     if (current) {
@@ -386,7 +537,7 @@ fun LibraryScreen(
                                     Text(
                                         text = track.title,
                                         style = AuroraType.Track,
-                                        color = if (current) AuroraColors.Accent else AuroraColors.Text,
+                                        color = if (current || checked) AuroraColors.Accent else AuroraColors.Text,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -411,12 +562,14 @@ fun LibraryScreen(
                                     }
                                 }
                             }
-                            AuroraIconButton(
-                                icon = Icons.Rounded.MoreVert,
-                                label = "More options for ${track.title}",
-                                onClick = { menuTrack = track },
-                                tint = AuroraColors.SecondaryText
-                            )
+                            if (!multiSelectMode) {
+                                AuroraIconButton(
+                                    icon = Icons.Rounded.MoreVert,
+                                    label = "More options for ${track.title}",
+                                    onClick = { menuTrack = track },
+                                    tint = AuroraColors.SecondaryText
+                                )
+                            }
                         }
                     }
                 }
@@ -486,7 +639,7 @@ fun LibraryScreen(
             onPlay = { onPlay(track) },
             onPlayNext = { onAdd(listOf(track), true) },
             onAddToQueue = { onAdd(listOf(track), false) },
-            onAddToPlaylist = { playlistTargetTrack = track },
+            onAddToPlaylist = { playlistTargetTracks = listOf(track) },
             onToggleFavorite = { onFavorite(track) },
             onTrackInfo = { onOpenTrackInfo(track) },
             onGoToAlbum = {
@@ -503,11 +656,14 @@ fun LibraryScreen(
         )
     }
 
-    playlistTargetTrack?.let { target ->
+    playlistTargetTracks?.let { targets ->
         AddToPlaylistBottomSheet(
             playlists = playlists,
-            onDismiss = { playlistTargetTrack = null },
-            onSelectPlaylist = { playlist -> onAddToPlaylist(playlist.id, listOf(target)) },
+            onDismiss = { playlistTargetTracks = null },
+            onSelectPlaylist = { playlist ->
+                onAddToPlaylist(playlist.id, targets)
+                if (multiSelectMode) exitMultiSelect()
+            },
             onCreatePlaylist = onCreatePlaylist
         )
     }

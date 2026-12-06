@@ -230,7 +230,7 @@ fun AuroraMiniPlayer(
                         .clickable(onClickLabel = "Open Now Playing", onClick = onOpenNowPlaying),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AuroraArtwork(artwork, "Album artwork", size = 40.dp)
+                    AuroraArtwork(artwork, "Album artwork", size = 36.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
