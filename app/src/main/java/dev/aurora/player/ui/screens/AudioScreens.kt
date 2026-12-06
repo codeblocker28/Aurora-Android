@@ -1,5 +1,13 @@
 package dev.aurora.player.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.media.MediaRoute2Info
+import android.media.MediaRouter2
+import android.media.RouteDiscoveryPreference
+import android.os.Build
+import android.provider.Settings
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +30,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.SpeakerGroup
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.HorizontalDivider
@@ -361,25 +370,116 @@ fun AudioProfilesScreen(back: () -> Unit) {
 
 @Composable
 fun AudioOutputScreen(path: SignalPath, back: () -> Unit) {
+    val context = LocalContext.current
+    val mediaRoutesState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        rememberMediaRouter2State(context)
+    } else {
+        null
+    }
+
     Scaffold(
         containerColor = AuroraColors.Background,
         topBar = { DetailHeader("Audio Output", back) }
     ) { padding ->
-        if (path.availableOutputs.isEmpty()) {
-            BoxFallback(padding)
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(vertical = 16.dp)
-            ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(vertical = 16.dp)
+        ) {
+            item {
+                AuroraButton(
+                    label = "Open System Output Switcher",
+                    leadingIcon = Icons.Rounded.SpeakerGroup,
+                    onClick = { launchSystemOutputSwitcher(context) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (mediaRoutesState != null && mediaRoutesState.routes.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Connected audio endpoints reported by Android AudioManager (GET_DEVICES_OUTPUTS). Endpoint presence does not verify active media routing or negotiated Bluetooth codec.",
-                        style = AuroraType.Body,
-                        color = AuroraColors.SecondaryText
+                        text = "MEDIA OUTPUT ROUTES (MEDIAROUTER2)",
+                        style = AuroraType.Caption,
+                        color = AuroraColors.SecondaryText,
+                        modifier = Modifier.padding(top = 6.dp)
                     )
                 }
+                items(mediaRoutesState.routes, key = { "mr2:${it.id}" }) { route ->
+                    val isSelected = route.id == mediaRoutesState.selectedRouteId
+                    val icon = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        mediaRouteIcon(route.type)
+                    } else {
+                        Icons.Rounded.Speaker
+                    }
+                    Surface(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                mediaRoutesState.transferTo(route)
+                            }
+                        },
+                        color = AuroraColors.Surface,
+                        shape = AuroraShapes.medium,
+                        border = BorderStroke(1.dp, if (isSelected) AuroraColors.AccentBorder else AuroraColors.Divider)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (isSelected) AuroraColors.Accent else AuroraColors.SecondaryText
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = route.name.toString(),
+                                        style = AuroraType.Track,
+                                        color = AuroraColors.Text
+                                    )
+                                    if (isSelected) {
+                                        AuroraQualityBadge("ACTIVE", tone = AuroraBadgeTone.Accent)
+                                    }
+                                }
+                                Text(
+                                    text = if (isSelected) "Currently selected media route" else "Tap to switch media output",
+                                    style = AuroraType.Technical,
+                                    color = AuroraColors.SecondaryText
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = "MEDIA-CAPABLE HARDWARE ENDPOINTS",
+                    style = AuroraType.Caption,
+                    color = AuroraColors.SecondaryText,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Connected media playback endpoints reported by Android AudioManager. Endpoint presence does not verify bit-perfect output or negotiated Bluetooth codec.",
+                    style = AuroraType.Body,
+                    color = AuroraColors.SecondaryText
+                )
+            }
+
+            if (path.availableOutputs.isEmpty()) {
+                item {
+                    AuroraStateView(
+                        state = AuroraStateKind.Empty,
+                        title = "No output devices reported",
+                        description = "Android AudioManager did not report any connected media output endpoints."
+                    )
+                }
+            } else {
                 items(path.availableOutputs, key = { it.id }) { device ->
                     val isPreferred = path.output?.id == device.id
                     val icon = when (device.type) {
@@ -427,18 +527,85 @@ fun AudioOutputScreen(path: SignalPath, back: () -> Unit) {
     }
 }
 
+private class MediaRouter2UiState(
+    val routes: List<MediaRoute2Info>,
+    val selectedRouteId: String?,
+    val transferTo: (MediaRoute2Info) -> Unit
+)
+
+@RequiresApi(Build.VERSION_CODES.R)
 @Composable
-private fun BoxFallback(padding: PaddingValues) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(padding),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        AuroraStateView(
-            state = AuroraStateKind.Empty,
-            title = "No output devices reported",
-            description = "Android AudioManager did not report any connected audio output endpoints."
-        )
+private fun rememberMediaRouter2State(context: Context): MediaRouter2UiState {
+    val router = remember(context) { MediaRouter2.getInstance(context.applicationContext) }
+    var routes by remember { mutableStateOf(emptyList<MediaRoute2Info>()) }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+
+    fun refresh() {
+        routes = router.routes.filter { MediaRoute2Info.FEATURE_LIVE_AUDIO in it.features }
+        selectedId = router.systemController.selectedRoutes.firstOrNull()?.id
+    }
+
+    DisposableEffect(router) {
+        val executor = androidx.core.content.ContextCompat.getMainExecutor(context)
+        val routeCallback = object : MediaRouter2.RouteCallback() {
+            override fun onRoutesUpdated(updatedRoutes: MutableList<MediaRoute2Info>) {
+                refresh()
+            }
+        }
+        val transferCallback = object : MediaRouter2.TransferCallback() {
+            override fun onTransfer(oldController: MediaRouter2.RoutingController, newController: MediaRouter2.RoutingController) {
+                refresh()
+            }
+            override fun onStop(controller: MediaRouter2.RoutingController) {
+                refresh()
+            }
+        }
+        val preference = RouteDiscoveryPreference.Builder(
+            listOf(MediaRoute2Info.FEATURE_LIVE_AUDIO),
+            true
+        ).build()
+        router.registerRouteCallback(executor, routeCallback, preference)
+        router.registerTransferCallback(executor, transferCallback)
+        refresh()
+        onDispose {
+            router.unregisterRouteCallback(routeCallback)
+            router.unregisterTransferCallback(transferCallback)
+        }
+    }
+
+    return MediaRouter2UiState(
+        routes = routes,
+        selectedRouteId = selectedId,
+        transferTo = { route -> router.transferTo(route) }
+    )
+}
+
+@RequiresApi(Build.VERSION_CODES.R)
+private fun mediaRouteIcon(type: Int) = when (type) {
+    MediaRoute2Info.TYPE_BLUETOOTH_A2DP,
+    MediaRoute2Info.TYPE_BLE_HEADSET -> Icons.Rounded.BluetoothAudio
+    MediaRoute2Info.TYPE_USB_DEVICE,
+    MediaRoute2Info.TYPE_USB_HEADSET,
+    MediaRoute2Info.TYPE_USB_ACCESSORY -> Icons.Rounded.Usb
+    MediaRoute2Info.TYPE_WIRED_HEADSET,
+    MediaRoute2Info.TYPE_WIRED_HEADPHONES -> Icons.Rounded.Headphones
+    else -> Icons.Rounded.Speaker
+}
+
+private fun launchSystemOutputSwitcher(context: Context) {
+    val switcherIntent = Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG")
+        .putExtra("package_name", context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val fallbackIntent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching {
+        if (switcherIntent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(switcherIntent)
+        } else {
+            context.startActivity(fallbackIntent)
+        }
+    }.onFailure {
+        runCatching { context.startActivity(fallbackIntent) }
     }
 }
 
