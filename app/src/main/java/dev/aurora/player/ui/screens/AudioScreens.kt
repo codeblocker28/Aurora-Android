@@ -406,17 +406,13 @@ fun AudioOutputScreen(path: SignalPath, back: () -> Unit) {
                 }
                 items(mediaRoutesState.routes, key = { "mr2:${it.id}" }) { route ->
                     val isSelected = route.id == mediaRoutesState.selectedRouteId
-                    val icon = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val icon = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                         mediaRouteIcon(route.type)
                     } else {
                         Icons.Rounded.Speaker
                     }
                     Surface(
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                mediaRoutesState.transferTo(route)
-                            }
-                        },
+                        onClick = route.onSelect,
                         color = AuroraColors.Surface,
                         shape = AuroraShapes.medium,
                         border = BorderStroke(1.dp, if (isSelected) AuroraColors.AccentBorder else AuroraColors.Divider)
@@ -437,7 +433,7 @@ fun AudioOutputScreen(path: SignalPath, back: () -> Unit) {
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = route.name.toString(),
+                                        text = route.name,
                                         style = AuroraType.Track,
                                         color = AuroraColors.Text
                                     )
@@ -527,21 +523,36 @@ fun AudioOutputScreen(path: SignalPath, back: () -> Unit) {
     }
 }
 
+private data class MediaRouteOption(
+    val id: String,
+    val name: String,
+    val type: Int,
+    val onSelect: () -> Unit
+)
+
 private class MediaRouter2UiState(
-    val routes: List<MediaRoute2Info>,
-    val selectedRouteId: String?,
-    val transferTo: (MediaRoute2Info) -> Unit
+    val routes: List<MediaRouteOption>,
+    val selectedRouteId: String?
 )
 
 @RequiresApi(Build.VERSION_CODES.R)
 @Composable
 private fun rememberMediaRouter2State(context: Context): MediaRouter2UiState {
     val router = remember(context) { MediaRouter2.getInstance(context.applicationContext) }
-    var routes by remember { mutableStateOf(emptyList<MediaRoute2Info>()) }
+    var routes by remember { mutableStateOf(emptyList<MediaRouteOption>()) }
     var selectedId by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
-        routes = router.routes.filter { MediaRoute2Info.FEATURE_LIVE_AUDIO in it.features }
+        routes = router.routes
+            .filter { MediaRoute2Info.FEATURE_LIVE_AUDIO in it.features }
+            .map { info ->
+                MediaRouteOption(
+                    id = info.id,
+                    name = info.name.toString(),
+                    type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) info.type else 0,
+                    onSelect = { router.transferTo(info) }
+                )
+            }
         selectedId = router.systemController.selectedRoutes.firstOrNull()?.id
     }
 
@@ -575,12 +586,11 @@ private fun rememberMediaRouter2State(context: Context): MediaRouter2UiState {
 
     return MediaRouter2UiState(
         routes = routes,
-        selectedRouteId = selectedId,
-        transferTo = { route -> router.transferTo(route) }
+        selectedRouteId = selectedId
     )
 }
 
-@RequiresApi(Build.VERSION_CODES.R)
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private fun mediaRouteIcon(type: Int) = when (type) {
     MediaRoute2Info.TYPE_BLUETOOTH_A2DP,
     MediaRoute2Info.TYPE_BLE_HEADSET -> Icons.Rounded.BluetoothAudio
