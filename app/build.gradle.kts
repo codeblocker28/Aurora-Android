@@ -83,7 +83,7 @@ dependencies {
     // Security maintenance: avoid vulnerable transitive serialization and test crypto versions.
     implementation("com.google.guava:guava:33.7.2-android")
     testImplementation("com.google.guava:guava:33.7.2-jre")
-    testImplementation("org.bouncycastle:bcprov-jdk18on:1.85")
+    testImplementation("org.bouncycastle:bcprov-jdk18on:1.87")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
