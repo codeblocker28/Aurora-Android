@@ -9,7 +9,6 @@ import dev.aurora.player.nativeaudio.UsbMixerConfiguration
 import dev.aurora.player.nativeaudio.UsbMixerPhase
 import dev.aurora.player.nativeaudio.UsbMixerReport
 import dev.aurora.player.playback.EngineStatus
-import dev.aurora.player.playback.PlaybackEngineStatus
 import dev.aurora.player.ui.screens.AudioSignalPathScreen
 import dev.aurora.player.ui.theme.AuroraTheme
 import org.junit.Rule
@@ -21,19 +20,33 @@ class SignalPathMixerTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun advertisedMixerDetailsStartCollapsedAndExpand() {
-        val previous = PlaybackEngineStatus.state.value
         val selected = UsbMixerConfiguration(44100, 2, 12, 2, 0)
         val other = UsbMixerConfiguration(96000, 21, 0, 2, 0, channelIndexMask = 3)
-        try {
-            PlaybackEngineStatus.mutable.value = EngineStatus(actual = "Native libFLAC + AudioTrack", transition = "Ready",
-                nativeOutput = NativeOutputDiagnostics(44100, "PCM 16-bit", 2, 4096, 0, null, null,
-                    mixerReport = UsbMixerReport(UsbMixerPhase.PREFERENCE_CONFIRMED, listOf(selected, other), selected, requestAttempted = true, requestAccepted = true)))
-            compose.setContent { AuroraTheme { AudioSignalPathScreen(SignalPath()) {} } }
-            compose.onNodeWithText("Supported mixer configurations (2)").performScrollTo()
-            compose.onNodeWithText(selected.describe()).assertExists()
-            compose.onNodeWithText(other.describe()).assertDoesNotExist()
-            compose.onNodeWithText("Supported mixer configurations (2)").performClick()
-            compose.onNodeWithText(other.describe()).assertExists()
-        } finally { PlaybackEngineStatus.mutable.value = previous }
+        val testEngine = EngineStatus(
+            actual = "Native libFLAC + AudioTrack",
+            transition = "Ready",
+            nativeOutput = NativeOutputDiagnostics(
+                sampleRateHz = 44100,
+                encoding = "PCM 16-bit",
+                channelCount = 2,
+                bufferFrames = 4096,
+                underrunCount = 0,
+                routedDeviceName = null,
+                routedDeviceType = null,
+                mixerReport = UsbMixerReport(
+                    phase = UsbMixerPhase.PREFERENCE_CONFIRMED,
+                    configurations = listOf(selected, other),
+                    selected = selected,
+                    requestAttempted = true,
+                    requestAccepted = true
+                )
+            )
+        )
+        compose.setContent { AuroraTheme { AudioSignalPathScreen(SignalPath(), engineOverride = testEngine) {} } }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Supported mixer configurations (2)"))
+        compose.onNodeWithText(selected.describe()).assertExists()
+        compose.onNodeWithText(other.describe()).assertDoesNotExist()
+        compose.onNodeWithText("Supported mixer configurations (2)").performClick()
+        compose.onNodeWithText(other.describe()).assertExists()
     }
 }

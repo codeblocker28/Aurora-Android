@@ -50,6 +50,7 @@ import dev.aurora.player.domain.audio.SignalPath
 import dev.aurora.player.nativeaudio.UsbMixerPhase
 import dev.aurora.player.nativeaudio.formatSampleRate
 import dev.aurora.player.nativeaudio.label
+import dev.aurora.player.playback.EngineStatus
 import dev.aurora.player.playback.ExperimentalPlaybackPreference
 import dev.aurora.player.playback.PlaybackEngineStatus
 import dev.aurora.player.ui.components.AuroraBadgeTone
@@ -71,9 +72,11 @@ fun AudioSignalPathScreen(
     path: SignalPath,
     onOpenProfiles: () -> Unit = {},
     onOpenOutput: () -> Unit = {},
+    engineOverride: EngineStatus? = null,
     back: () -> Unit
 ) {
-    val engine by PlaybackEngineStatus.state.collectAsStateWithLifecycle()
+    val collectedEngine by PlaybackEngineStatus.state.collectAsStateWithLifecycle()
+    val engine = engineOverride ?: collectedEngine
     val native = engine.actual == "Native libFLAC + AudioTrack"
     val observed = observedNativeRoute(
         native = native,
