@@ -333,14 +333,12 @@ fun AudioProfilesScreen(back: () -> Unit) {
                         selected = false,
                         enabled = false
                     ) {}
-                    if (BuildConfig.DEBUG) {
-                        ProfileChoiceRow(
-                            title = "Experimental Native Hi-Res",
-                            description = "libFLAC + AudioTrack for supported 16/24-bit FLAC; safe fallback to Media3",
-                            selected = native,
-                            enabled = true
-                        ) { preference.enabled = true }
-                    }
+                    ProfileChoiceRow(
+                        title = "Native FLAC Hi-Res",
+                        description = "libFLAC + AudioTrack for supported 16/24-bit FLAC; automatic fallback to Media3",
+                        selected = native,
+                        enabled = true
+                    ) { preference.enabled = true }
                 }
             }
             item {

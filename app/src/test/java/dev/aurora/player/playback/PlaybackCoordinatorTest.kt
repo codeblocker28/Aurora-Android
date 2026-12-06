@@ -1,5 +1,6 @@
 package dev.aurora.player.playback
 
+import android.content.Context
 import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -24,7 +25,10 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class PlaybackCoordinatorTest {
-    @Before fun resetOwnership() { AuroraPlaybackService.clearOwnershipForTesting() }
+    @Before fun resetOwnership() {
+        AuroraPlaybackService.clearOwnershipForTesting()
+        ExperimentalPlaybackPreference(ApplicationProvider.getApplicationContext<Context>()).enabled = false
+    }
     private fun await(test: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (!test()) {

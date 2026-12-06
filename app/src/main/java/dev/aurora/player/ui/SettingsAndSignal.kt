@@ -73,13 +73,11 @@ import dev.aurora.player.ui.design.*
             } }
             item { Group("AUDIO") {
                 SettingRow(Icons.Default.Tune, "Audio profiles", "View available profiles") { navigate("profiles") }
-                if (BuildConfig.DEBUG) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Memory, null, Modifier.size(20.dp), tint = AuroraColors.SecondaryText); Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) { Text("Experimental Native Playback", style = AuroraType.Track); Text("libFLAC and AudioTrack for supported FLAC files", style = AuroraType.Body, color = AuroraColors.SecondaryText); Text("Active: ${engine.actual}", style = AuroraType.Technical, color = AuroraColors.Accent); engine.error?.let { Text(it, color = AuroraColors.Error, style = AuroraType.Body) } }
-                        Switch(checked = nativeEnabled, onCheckedChange = { preference.enabled = it })
-                    }; HorizontalDivider(color = AuroraColors.Divider)
-                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Memory, null, Modifier.size(20.dp), tint = AuroraColors.SecondaryText); Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) { Text("Native FLAC Playback", style = AuroraType.Track); Text("libFLAC and AudioTrack for supported FLAC; turn off for Media3 ExoPlayer", style = AuroraType.Body, color = AuroraColors.SecondaryText); Text("Active: ${engine.actual}", style = AuroraType.Technical, color = AuroraColors.Accent); engine.error?.let { Text(it, color = AuroraColors.Error, style = AuroraType.Body) } }
+                    Switch(checked = nativeEnabled, onCheckedChange = { preference.enabled = it })
+                }; HorizontalDivider(color = AuroraColors.Divider)
                 if (BuildConfig.DEBUG) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -178,7 +176,7 @@ internal fun signalDecoderLabel(actual: String): String = when (actual) { "Nativ
             item { Group("PLAYBACK PROFILE") {
                 ProfileChoice("Standard", "Media3 ExoPlayer with Android-managed output", !native, true) { preference.enabled = false }
                 ProfileChoice("Pure", "Unavailable: no distinct verified processing path", false, false) { }
-                if (BuildConfig.DEBUG) ProfileChoice("Experimental Native Hi-Res", "libFLAC + AudioTrack for supported 16/24-bit FLAC; safe fallback to Media3", native, true) { preference.enabled = true }
+                ProfileChoice("Native FLAC Hi-Res", "libFLAC + AudioTrack for supported 16/24-bit FLAC; safe fallback to Media3", native, true) { preference.enabled = true }
             } }
             item { Text("Requested: ${engine.requested}\nActive: ${engine.actual}\n${engine.transition}", style = AuroraType.Body, color = AuroraColors.SecondaryText); engine.error?.let { Text(it, color = AuroraColors.Error, style = AuroraType.Body) } }
             item { Text("Android system processing and hardware output are not verified. Native playback is experimental.", style = AuroraType.Body, color = AuroraColors.SecondaryText) }

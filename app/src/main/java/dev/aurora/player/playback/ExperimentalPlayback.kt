@@ -5,7 +5,6 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.net.Uri
 import android.os.Build
-import dev.aurora.player.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -13,8 +12,8 @@ import kotlinx.coroutines.flow.asStateFlow
 class ExperimentalPlaybackPreference(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("playback_settings", Context.MODE_PRIVATE)
     var enabled: Boolean
-        get() = BuildConfig.DEBUG && prefs.getBoolean(KEY, false)
-        set(value) { prefs.edit().putBoolean(KEY, BuildConfig.DEBUG && value).apply() }
+        get() = prefs.getBoolean(KEY, true)
+        set(value) { prefs.edit().putBoolean(KEY, value).apply() }
     fun listen(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = prefs.registerOnSharedPreferenceChangeListener(listener)
     fun unlisten(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = prefs.unregisterOnSharedPreferenceChangeListener(listener)
     companion object { const val KEY = "experimental_native_playback" }

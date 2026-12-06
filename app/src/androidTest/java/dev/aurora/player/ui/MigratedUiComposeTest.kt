@@ -112,6 +112,9 @@ class MigratedUiComposeTest {
 
         composeRule.onNodeWithText("Music folders").assertIsDisplayed()
         composeRule.onNodeWithText("Audio profiles").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Native FLAC Playback"))
+        composeRule.onNodeWithText("Native FLAC Playback").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Audio Signal Path"))
         composeRule.onNodeWithText("Audio Signal Path").assertIsDisplayed()
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("About Aurora"))
         composeRule.onNodeWithText("About Aurora").assertIsDisplayed()

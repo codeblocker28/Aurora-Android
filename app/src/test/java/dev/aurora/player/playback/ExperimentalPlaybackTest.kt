@@ -47,12 +47,13 @@ class ExperimentalPlaybackTest {
         for (i in 0..7) data[18+i] = (packed ushr ((7-i)*8)).toByte()
         f.writeBytes(data); return f
     }
-    @Test fun preferenceDefaultsOffAndPersists() {
-        assertFalse(ExperimentalPlaybackPreference(context).enabled)
-        ExperimentalPlaybackPreference(context).enabled = true
+    @Test fun preferenceDefaultsOnAndPersists() {
+        context.getSharedPreferences("playback_settings", Context.MODE_PRIVATE).edit().clear().commit()
         assertTrue(ExperimentalPlaybackPreference(context).enabled)
         ExperimentalPlaybackPreference(context).enabled = false
         assertFalse(ExperimentalPlaybackPreference(context).enabled)
+        ExperimentalPlaybackPreference(context).enabled = true
+        assertTrue(ExperimentalPlaybackPreference(context).enabled)
     }
     @Test fun standardSelectionIsUnchangedWhenPreferenceIsOff() {
         val file = flac()

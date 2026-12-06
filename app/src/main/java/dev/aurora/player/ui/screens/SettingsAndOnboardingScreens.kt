@@ -139,22 +139,26 @@ fun SettingsScreen(
                         title = "Audio output",
                         subtitle = "Inspect connected Android audio endpoints"
                     ) { navigate(AuroraRoutes.AUDIO_OUTPUT) }
-                    if (BuildConfig.DEBUG) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Memory, null, Modifier.size(20.dp), tint = AuroraColors.SecondaryText)
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Experimental Native Playback", style = AuroraType.Track, color = AuroraColors.Text)
-                                Text("libFLAC and AudioTrack for supported FLAC files", style = AuroraType.Body, color = AuroraColors.SecondaryText)
-                                Text("Active: ${engine.actual}", style = AuroraType.Technical, color = AuroraColors.Accent)
-                                engine.error?.let { Text(it, color = AuroraColors.Error, style = AuroraType.Body) }
-                            }
-                            Switch(checked = nativeEnabled, onCheckedChange = { preference.enabled = it })
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Memory, null, Modifier.size(20.dp), tint = AuroraColors.SecondaryText)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Native FLAC Playback", style = AuroraType.Track, color = AuroraColors.Text)
+                            Text(
+                                text = "libFLAC + AudioTrack for supported FLAC; turn off to route all playback via Media3 ExoPlayer",
+                                style = AuroraType.Body,
+                                color = AuroraColors.SecondaryText
+                            )
+                            Text("Active: ${engine.actual}", style = AuroraType.Technical, color = AuroraColors.Accent)
+                            engine.error?.let { Text(it, color = AuroraColors.Error, style = AuroraType.Body) }
                         }
-                        HorizontalDivider(color = AuroraColors.Divider)
+                        Switch(checked = nativeEnabled, onCheckedChange = { preference.enabled = it })
+                    }
+                    HorizontalDivider(color = AuroraColors.Divider)
+                    if (BuildConfig.DEBUG) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
