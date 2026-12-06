@@ -102,6 +102,7 @@ class NativeAudioTrackEngine(
         var output: StreamingOutput? = null
         var retryMixerOutput: StreamingOutput? = null
         var resourceOperationId = 0L
+        var lastOpenedUri: String? = null
         var pending = ByteArray(0)
         var offset = 0
         var written = 0L
@@ -164,6 +165,7 @@ class NativeAudioTrackEngine(
                             written = 0; base = 0; draining = false; zeroWrites = 0; lastDiagnosticsNs = 0
                             val accepted = synchronized(this) {
                                 if (activeOperationId != command.id || closed) false else {
+                                    lastOpenedUri = command.uri
                                     if (command.play) output!!.play()
                                     snapshot = NativePlaybackSnapshot(if (command.play) NativePlaybackState.PLAYING else NativePlaybackState.PAUSED, format, operationId = command.id)
                                     true
@@ -187,9 +189,25 @@ class NativeAudioTrackEngine(
                                     snapshot = snapshot.copy(state = if (shouldResume) NativePlaybackState.PLAYING else NativePlaybackState.PAUSED, writtenFrames = 0, presentedFrames = base, completedSeekId = command.id)
                                 }
                             }
+                        } else if (snapshot.state == NativePlaybackState.COMPLETED && lastOpenedUri != null) {
+                            val seekOperation = snapshot.operationId
+                            snapshot = snapshot.copy(state = NativePlaybackState.SEEKING)
+                            decoder = decoderFactory(lastOpenedUri!!)
+                            val format = decoder!!.format
+                            output = outputFactory(format)
+                            pending = ByteArray(0); offset = 0
+                            decoder!!.seek(command.frame); base = command.frame; written = 0; draining = false; zeroWrites = 0; lastDiagnosticsNs = 0
+                            synchronized(this) {
+                                if (!closed && activeOperationId == seekOperation) {
+                                    val shouldResume = commands.contains(Command.Play) && !commands.contains(Command.Pause)
+                                    if (shouldResume) output!!.play()
+                                    snapshot = snapshot.copy(state = if (shouldResume) NativePlaybackState.PLAYING else NativePlaybackState.PAUSED, format = format, writtenFrames = 0, presentedFrames = base, completedSeekId = command.id)
+                                }
+                            }
                         }
-                        Command.Stop -> { release(); draining = false; snapshot = NativePlaybackSnapshot(NativePlaybackState.STOPPED) }
+                        Command.Stop -> { lastOpenedUri = null; release(); draining = false; snapshot = NativePlaybackSnapshot(NativePlaybackState.STOPPED) }
                         Command.Release -> {
+                            lastOpenedUri = null
                             try {
                                 try { release() } catch (first: Exception) {
                                     // A released AudioTrack with an unresolved mixer lease may

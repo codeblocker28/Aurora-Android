@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -34,10 +35,23 @@ class ExternalAudioReaderTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = Uri.parse("content://example/art-test")
         val bytes = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
-        val stored = cacheArtwork(context, source, bytes)
-        assertNotNull(stored)
-        assertEquals("content", Uri.parse(stored).scheme)
-        assertArrayEquals(bytes, context.contentResolver.openInputStream(Uri.parse(stored))!!.use { it.readBytes() })
+        if (File.separatorChar == '/') {
+            val stored = cacheArtwork(context, source, bytes)
+            assertNotNull(stored)
+            assertEquals("content", Uri.parse(stored).scheme)
+            assertArrayEquals(bytes, context.contentResolver.openInputStream(Uri.parse(stored))!!.use { it.readBytes() })
+        } else {
+            // AndroidX FileProvider.SimplePathStrategy hardcodes '/' when matching roots,
+            // which always fails on Windows JVM backslash paths under Robolectric.
+            val error = assertThrows(IllegalArgumentException::class.java) {
+                cacheArtwork(context, source, bytes)
+            }
+            assertTrue(error.message.orEmpty().contains("Failed to find configured root"))
+            val expectedName = java.lang.Long.toUnsignedString(externalTrackId(source.toString()), 16) + ".png"
+            val cached = File(File(context.cacheDir, "artwork"), expectedName)
+            assertTrue(cached.isFile)
+            assertArrayEquals(bytes, cached.readBytes())
+        }
         assertNull(cacheArtwork(context, source, byteArrayOf()))
         assertNull(cacheArtwork(context, source, byteArrayOf(1, 2, 3)))
     }

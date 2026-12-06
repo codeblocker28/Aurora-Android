@@ -352,4 +352,32 @@ class NativeAudioTrackEngineTest {
         assertTrue(decoder.closed)
         assertTrue(output.closed)
     }
+
+    @Test fun seekAfterCompletedReopensAndSeeksSafely() {
+        val decoders = CopyOnWriteArrayList<Decoder>()
+        val outputs = CopyOnWriteArrayList<Output>()
+        val engine = NativeAudioTrackEngine(
+            { Decoder().also(decoders::add) },
+            { Output().also(outputs::add) }
+        )
+        try {
+            engine.open("test")
+            await { engine.snapshot.state == NativePlaybackState.COMPLETED }
+            assertEquals(1, decoders.size)
+            assertTrue(decoders.first().closed)
+            assertTrue(outputs.first().closed)
+
+            val seekId = engine.seekToFrame(2)
+            await { engine.snapshot.state == NativePlaybackState.PAUSED && engine.snapshot.completedSeekId == seekId }
+            assertEquals(2, decoders.size)
+            assertEquals(2L, decoders.last().seek)
+            assertEquals(2L, engine.snapshot.presentedFrames)
+
+            engine.play()
+            await { engine.snapshot.state == NativePlaybackState.COMPLETED }
+        } finally {
+            engine.close()
+            assertTrue(engine.awaitRelease(1000))
+        }
+    }
 }
