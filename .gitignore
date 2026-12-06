@@ -22,3 +22,14 @@ attachments/
 *.pem
 keystore.properties
 signing.properties
+
+# Local credentials and private configuration
+.env
+.env.*
+!.env.example
+*.key
+*.p8
+*.p12
+*.pfx
+service-account*.json
+credentials.json

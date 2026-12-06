@@ -19,6 +19,7 @@ class SignalPathRepository(private val monitor: OutputMonitor) {
         SignalPath(
             source = source,
             output = output,
+            availableOutputs = outputs,
             engine = PlaybackEngine.ANDROID_STANDARD,
             // GET_DEVICES_OUTPUTS tells us what is connected, not the media route actually in use.
             fidelity = FidelityStatus.STANDARD,

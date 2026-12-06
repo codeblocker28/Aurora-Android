@@ -1,5 +1,7 @@
 package dev.aurora.player.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,15 +17,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -31,7 +40,9 @@ import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -45,17 +56,24 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.platform.testTag
 import android.util.Log
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -68,49 +86,103 @@ import dev.aurora.player.domain.audio.ConnectionType
 import dev.aurora.player.domain.audio.FidelityStatus
 import dev.aurora.player.domain.audio.SignalPath
 import dev.aurora.player.playback.AudioDiagnostics
+import dev.aurora.player.playback.LifecycleDiagnostics
+import dev.aurora.player.playback.ExperimentalPlaybackPreference
+import dev.aurora.player.playback.PlaybackEngineStatus
+import dev.aurora.player.playback.QueueEntry
+import dev.aurora.player.playback.ControllerConnection
+import dev.aurora.player.nativeaudio.NativeFlacValidationReport
+import dev.aurora.player.nativeaudio.NativeFlacValidator
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private val AuroraBlack = androidx.compose.ui.graphics.Color(0xFF0B0D10)
-private val AuroraPanel = androidx.compose.ui.graphics.Color(0xFF15191F)
-private val AuroraMint = androidx.compose.ui.graphics.Color(0xFF6DE2C1)
+private val AuroraBlack = dev.aurora.player.ui.design.AuroraColors.Background
+private val AuroraPanel = dev.aurora.player.ui.design.AuroraColors.Surface
+private val AuroraMint = dev.aurora.player.ui.design.AuroraColors.Accent
 
 @Composable fun AuroraRoot(viewModel: AuroraViewModel) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val navController = rememberNavController()
-    val entry by navController.currentBackStackEntryAsState()
-    androidx.compose.runtime.LaunchedEffect(entry?.destination?.route) {
-        entry?.destination?.route?.let { Log.d("AURORA_AUDIO", "Navigation destination=$it") }
-    }
-    MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(primary = AuroraMint, surface = AuroraPanel, background = AuroraBlack)) {
-        Surface(Modifier.fillMaxSize(), color = AuroraBlack) {
-            NavHost(navController, startDestination = "library") {
-                composable("library") { LibraryScreen(state, viewModel::search, { track ->
-                    viewModel.play(track)
-                    navController.navigate("nowPlaying") { launchSingleTop = true }
-                }, viewModel::togglePlayPause, { navController.navigate("signalPath") { launchSingleTop = true } }, { navController.navigate("nowPlaying") { launchSingleTop = true } }, if (BuildConfig.DEBUG) ({ navController.navigate("diagnostics") { launchSingleTop = true } }) else null) }
-                composable("signalPath") { SignalPathScreen(state.path) { navController.popBackStack() } }
-                composable("nowPlaying") { NowPlayingScreen(state.path, state.nowPlaying, state.playback.positionMs, state.playback.durationMs, state.playback.isPlaying, state.playback.error, viewModel::seekTo, viewModel::togglePlayPause, viewModel::skipPrevious, viewModel::skipNext, viewModel::toggleShuffle, viewModel::cycleRepeatMode, { navController.navigate("signalPath") { launchSingleTop = true } }, { navController.popBackStack() }) }
-                if (BuildConfig.DEBUG) composable("diagnostics") { DiagnosticsScreen(state, { navController.popBackStack() }) }
-            }
-        }
-    }
+    dev.aurora.player.ui.navigation.AuroraNavGraph(viewModel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun LibraryScreen(state: AuroraUiState, onSearch: (String) -> Unit, onPlay: (TrackEntity) -> Unit, onToggle: () -> Unit, openPath: () -> Unit, openPlaying: () -> Unit, openDiagnostics: (() -> Unit)?) {
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("AURORA", style = MaterialTheme.typography.titleLarge) }, actions = { openDiagnostics?.let { IconButton(it) { Icon(Icons.Default.Info, "Diagnostics") } }; IconButton(openPath) { Icon(Icons.Default.Equalizer, "Audio signal path") } }) },
-        bottomBar = { Column { state.nowPlaying?.let { MiniPlayer(it, state.playback.isPlaying, onToggle, openPlaying) }; NavigationBar { NavigationBarItem(true, { }, { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Library") }); NavigationBarItem(false, openPlaying, { Icon(Icons.Default.PlayArrow, null) }, label = { Text("Now Playing") }); NavigationBarItem(false, { }, { Icon(Icons.Default.QueueMusic, null) }, label = { Text("Queue") }) } } }
-    ) { padding ->
-        Column(Modifier.padding(padding).padding(horizontal = 20.dp)) {
-            OutputPill(state.path, openPath)
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(state.query, onSearch, Modifier.fillMaxWidth(), label = { Text("Search library") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
-            state.libraryError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-            state.playback.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-            Spacer(Modifier.height(14.dp))
-            if (state.filteredTracks.isEmpty()) EmptyLibrary() else LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) { items(state.filteredTracks, key = { it.mediaStoreId }) { TrackRow(it, onPlay) } }
+@Composable internal fun QueueScreen(state: AuroraUiState, onSelect: (Int) -> Unit, onToggle: () -> Unit, openTab: (String) -> Unit, onNext: () -> Unit = {}, onAdd: (List<TrackEntity>, Boolean) -> Unit = { _, _ -> }, onRemove: (Int, Long) -> Unit = { _, _ -> }, onMove: (Int, Int, Long) -> Unit = { _, _, _ -> }, onClear: (Long) -> Unit = {}, onShuffle: () -> Unit = {}, onRepeat: () -> Unit = {}) {
+    var addSongs by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val library = remember(state.tracks) { state.tracks.associateBy { it.mediaStoreId.toString() } }
+    val currentOrder = state.playback.queueEntries.indexOfFirst { it.isCurrent }
+    val remaining = if (currentOrder >= 0) state.playback.queueEntries.drop(currentOrder).mapIndexedNotNull { index, item -> item.durationMs?.takeIf { it > 0 }?.let { if (index == 0) (it - state.playback.positionMs).coerceAtLeast(0) else it } }.sum() else 0L
+    Scaffold(containerColor = dev.aurora.player.ui.design.AuroraColors.Background, topBar = { Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("Playback Queue", style = dev.aurora.player.ui.design.AuroraType.Heading); Text("${state.playback.queueSize} tracks" + if (remaining > 0) " · ${remaining / 60000} min known" else "", style = dev.aurora.player.ui.design.AuroraType.Technical, color = dev.aurora.player.ui.design.AuroraColors.SecondaryText) }
+            dev.aurora.player.ui.design.AuroraButton("+ Add songs", { addSongs = true }, style = dev.aurora.player.ui.design.AuroraButtonStyle.Secondary)
+            var queueMenu by remember { mutableStateOf(false) }
+            Box { IconButton({ queueMenu = true }) { Icon(Icons.Default.MoreVert, "Queue options") }; androidx.compose.material3.DropdownMenu(queueMenu, { queueMenu = false }) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Clear upcoming") }, enabled = !state.playback.shuffleEnabled && state.playback.queueIndex >= 0 && state.playback.queueIndex < state.playback.queueSize - 1, onClick = { queueMenu = false; confirmClear = true })
+            } }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton(onClick = onShuffle, enabled = state.playback.canShuffle) { Text(if (state.playback.shuffleEnabled) "Shuffle on" else "Shuffle off", style = dev.aurora.player.ui.design.AuroraType.Body) }
+            androidx.compose.material3.OutlinedButton(onClick = onRepeat, enabled = state.playback.canRepeat) { Text(when (state.playback.repeatMode) { androidx.media3.common.Player.REPEAT_MODE_ONE -> "Repeat one"; androidx.media3.common.Player.REPEAT_MODE_ALL -> "Repeat all"; else -> "Repeat off" }, style = dev.aurora.player.ui.design.AuroraType.Body) }
+        }
+    } },
+        bottomBar = { PlaybackNavigation(state, "queue", onToggle, onNext, openTab, showMini = true) }) { padding ->
+        if (state.playback.queueEntries.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Column { Text(if (state.playback.connection == ControllerConnection.CONNECTING || state.playback.connection == ControllerConnection.DISCONNECTED) "Connecting to playback…" else "Your playback queue is empty. Select a song from your library."); state.playback.error?.let { Text(it, color = MaterialTheme.colorScheme.error) } }
+            }
+        } else {
+            LazyColumn(Modifier.padding(padding).padding(horizontal = 20.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
+                if (state.playback.shuffleEnabled) item { Text("Turn off shuffle to edit the queue.", color = dev.aurora.player.ui.design.AuroraColors.Warning) }
+                state.playback.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) } }
+                val currentPosition = state.playback.queueEntries.indexOfFirst { it.isCurrent }
+                if (currentPosition >= 0) item { Text("Current track", style = MaterialTheme.typography.titleMedium) }
+                val current = state.playback.queueEntries.getOrNull(currentPosition)
+                if (current != null) item(key = "current:${state.playback.queueRevision}:${current.index}") { QueueRow(current, library[current.mediaId], { onSelect(current.index) }) }
+                if (currentPosition >= 0) item { Text("Upcoming", style = MaterialTheme.typography.titleMedium) }
+                val upcoming = if (currentPosition >= 0) state.playback.queueEntries.drop(currentPosition + 1) else state.playback.queueEntries
+                items(upcoming, key = { "${state.playback.queueRevision}:${it.index}" }) { entry ->
+                    var rowMenu by remember { mutableStateOf(false) }
+                    QueueRow(entry, library[entry.mediaId], { onSelect(entry.index) }) {
+                        Box { IconButton({ rowMenu = true }) { Icon(Icons.Default.MoreVert, "Queue actions for ${entry.title ?: "track"}") }
+                            androidx.compose.material3.DropdownMenu(rowMenu, { rowMenu = false }) {
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Move up") }, enabled = !state.playback.shuffleEnabled && entry.index > state.playback.queueIndex + 1, onClick = { rowMenu = false; onMove(entry.index, entry.index - 1, state.playback.queueRevision) })
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Move down") }, enabled = !state.playback.shuffleEnabled && entry.index > state.playback.queueIndex && entry.index < state.playback.queueSize - 1, onClick = { rowMenu = false; onMove(entry.index, entry.index + 1, state.playback.queueRevision) })
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Remove") }, enabled = !state.playback.shuffleEnabled && entry.index > state.playback.queueIndex, onClick = { rowMenu = false; onRemove(entry.index, state.playback.queueRevision) })
+                            }
+                        }
+                    }
+                }
+                // A timeline prefix is not proof that an item was played. Keep it
+                // selectable without presenting it as playback history.
+                if (currentPosition > 0) {
+                    item { Text("Other queue entries", style = MaterialTheme.typography.titleMedium) }
+                    items(state.playback.queueEntries.take(currentPosition), key = { "other:${state.playback.queueRevision}:${it.index}" }) { entry ->
+                        QueueRow(entry, library[entry.mediaId], { onSelect(entry.index) })
+                    }
+                }
+            }
+        }
+    }
+    if (confirmClear) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmClear = false },
+        title = { Text("Clear upcoming tracks?") }, text = { Text("The current track will continue playing.") },
+        confirmButton = { TextButton(onClick = { confirmClear = false; onClear(state.playback.queueRevision) }) { Text("Clear") } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
+    if (addSongs) AddSongsDialog(state.tracks, state.playback.shuffleEnabled, { addSongs = false }) { tracks -> onAdd(tracks, false); addSongs = false }
+}
+
+@Composable private fun QueueRow(entry: QueueEntry, track: TrackEntity?, onSelect: () -> Unit, actions: @Composable (() -> Unit)? = null) {
+    val artwork = entry.artworkUri ?: track?.artworkUri
+    val title = entry.title?.takeIf { it.isNotBlank() } ?: track?.title ?: "Unknown title"
+    val artist = entry.artist?.takeIf { it.isNotBlank() } ?: track?.artist ?: "Unknown artist"
+    val length = entry.durationMs ?: track?.durationMs?.takeIf { it > 0 }
+    Row(Modifier.fillMaxWidth().testTag("queue-entry-${entry.index}").semantics { selected = entry.isCurrent }.padding(vertical = 3.dp).background(if (entry.isCurrent) AuroraMint.copy(alpha = .12f) else AuroraPanel, RoundedCornerShape(14.dp)).clickable(onClick = onSelect).padding(start = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        dev.aurora.player.ui.design.AuroraArtwork(artwork, "Album artwork", size = 42.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { Text(title, style = dev.aurora.player.ui.design.AuroraType.Track, color = if (entry.isCurrent) AuroraMint else dev.aurora.player.ui.design.AuroraColors.Text, maxLines = 1); Text(artist, style = dev.aurora.player.ui.design.AuroraType.Body, color = dev.aurora.player.ui.design.AuroraColors.SecondaryText, maxLines = 1); if (entry.isCurrent) Text("Current", color = AuroraMint, style = dev.aurora.player.ui.design.AuroraType.Technical) }
+        length?.let { Text(duration(it), style = dev.aurora.player.ui.design.AuroraType.Technical, color = dev.aurora.player.ui.design.AuroraColors.SecondaryText) }
+        actions?.invoke()
     }
 }
 @Composable private fun OutputPill(path: SignalPath, openPath: () -> Unit) {
@@ -120,32 +192,44 @@ private val AuroraMint = androidx.compose.ui.graphics.Color(0xFF6DE2C1)
 @Composable private fun EmptyLibrary() = Box(Modifier.fillMaxSize().padding(36.dp), contentAlignment = androidx.compose.ui.Alignment.Center) { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.Album, null, Modifier.size(48.dp), tint = AuroraMint); Spacer(Modifier.height(12.dp)); Text("Your offline library is empty", style = MaterialTheme.typography.titleMedium); Text("Grant audio access and add music to this device.", style = MaterialTheme.typography.bodyMedium) } }
 @Composable private fun TrackRow(track: TrackEntity, onPlay: (TrackEntity) -> Unit) { Row(Modifier.fillMaxWidth().clickable { Log.d("AURORA_AUDIO", "Song row clicked id=${track.mediaStoreId}"); onPlay(track) }.padding(vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Artwork(track, Modifier.size(42.dp)); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text(track.title, maxLines = 1); Text(track.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1) }; Text(duration(track.durationMs), style = MaterialTheme.typography.labelSmall) } }
 @Composable private fun Artwork(track: TrackEntity, modifier: Modifier) { if (track.artworkUri != null) AsyncImage(model = track.artworkUri, contentDescription = "Album artwork", modifier = modifier.background(AuroraPanel, RoundedCornerShape(8.dp))) else Icon(Icons.Default.Album, null, modifier, tint = AuroraMint) }
-@Composable private fun MiniPlayer(track: TrackEntity, isPlaying: Boolean, onToggle: () -> Unit, openPlaying: () -> Unit) { Card(Modifier.fillMaxWidth().clickable(onClick = openPlaying), colors = CardDefaults.cardColors(containerColor = AuroraPanel)) { Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Artwork(track, Modifier.size(40.dp)); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(track.title, maxLines = 1); Text(track.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1) }; IconButton(onToggle) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "Pause" else "Play", tint = AuroraMint) } } } }
 private fun duration(ms: Long) = "%d:%02d".format(ms / 60_000, (ms / 1_000) % 60)
 
+@Composable private fun PathCard(title: String, values: List<String>) {
+    androidx.compose.material3.Surface(color = AuroraPanel, shape = dev.aurora.player.ui.design.AuroraShapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) { Text(title, color = AuroraMint, style = dev.aurora.player.ui.design.AuroraType.Caption); values.forEach { Text(it, style = dev.aurora.player.ui.design.AuroraType.Body, modifier = Modifier.padding(top = 4.dp)) } }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun SignalPathScreen(path: SignalPath, back: () -> Unit) {
-    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.Default.ArrowBack, "Back") } }, title = { Text("Audio Signal Path") }) }) { padding ->
-        LazyColumn(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item { FidelityCard(path) }
-            item { PathCard("SOURCE", listOf(path.source.container, path.source.codec, sourceDetails(path.source.sampleRateHz, path.source.bitDepth, path.source.channels), "Bitrate: ${path.source.bitrate?.let { "$it bps" } ?: "Unknown"}")) }
-            item { PathCard("DECODER", listOf(path.decoder, path.decodedPcm)) }
-            item { PathCard("AVAILABLE OUTPUT (ACTIVE ROUTE UNVERIFIED)", listOf(path.output?.name ?: "Unknown", path.engine.label, "Requested rate: ${path.requestedSampleRateHz?.let { "$it Hz" } ?: "Automatic"}", "Observed rate: ${path.observedOutputSampleRateHz?.let { "$it Hz" } ?: "Unverified"}", "Advertised rates: ${path.output?.sampleRates?.takeIf { it.isNotEmpty() }?.joinToString { "$it Hz" } ?: "Unavailable"}", "Advertised encodings: ${path.output?.encodings?.takeIf { it.isNotEmpty() }?.joinToString() ?: "Unavailable"}", "DSP: ${if (path.dspEnabled) "Enabled" else "Disabled"}")) }
-            if (path.output?.type == ConnectionType.BLUETOOTH) item { PathCard("BLUETOOTH", listOf("Codec: ${path.bluetoothCodec ?: "Unavailable"}", "Bit-perfect: Not verified / not guaranteed")) }
-            path.limitation?.let { item { PathCard("LIMITATION", listOf(it)) } }
+@Composable internal fun LifecycleDiagnosticsScreen(state: AuroraUiState, back: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val playback = state.playback
+    val events = LifecycleDiagnostics.history()
+    val report = buildString {
+        appendLine("Aurora ${BuildConfig.VERSION_NAME} commit ${BuildConfig.BUILD_COMMIT}")
+        appendLine("Controller: ${playback.connection}; identity=${playback.controllerIdentity}; generation=${playback.connectionGeneration}; attempts=${playback.connectionAttempts}")
+        appendLine("Last connection epoch ms: ${playback.lastConnectedAt ?: "Unknown"}; last disconnect: ${playback.lastDisconnection}")
+        appendLine("Service state: see lifecycle events; error: ${playback.error ?: "None"}")
+        events.forEach { appendLine(it) }
+    }
+    Scaffold(topBar = { TopAppBar(title = { Text("Playback Lifecycle Diagnostics") }, navigationIcon = { TextButton(onClick = back) { Text("Back") } }) }) { padding ->
+        LazyColumn(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Button(onClick = { clipboard.setText(AnnotatedString(report)) }) { Text("Copy Full Diagnostic Report") } }
+            item { PathCard("CURRENT STATE", report.lines().take(4)) }
+            item { PathCard("RECENT EVENTS", events.ifEmpty { listOf("No events recorded") }) }
         }
     }
 }
-@Composable private fun FidelityCard(path: SignalPath) { Card(colors = CardDefaults.cardColors(containerColor = if (path.fidelity == FidelityStatus.BIT_PERFECT_VERIFIED) AuroraMint.copy(alpha = .18f) else AuroraPanel)) { Column(Modifier.padding(18.dp)) { Text("AUDIO STATUS", style = MaterialTheme.typography.labelLarge, color = AuroraMint); Text(path.fidelity.label, style = MaterialTheme.typography.headlineSmall); if (path.fidelity != FidelityStatus.BIT_PERFECT_VERIFIED) Text("Verification is not asserted without evidence from the complete output path.", style = MaterialTheme.typography.bodySmall) } } }
-@Composable private fun PathCard(title: String, values: List<String>) { Card(colors = CardDefaults.cardColors(containerColor = AuroraPanel)) { Column(Modifier.padding(18.dp)) { Text(title, color = AuroraMint, style = MaterialTheme.typography.labelLarge); values.filter { it.isNotBlank() }.forEachIndexed { index, text -> if (index > 0) Spacer(Modifier.height(5.dp)); Text(text, style = if (index == 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium) } } } }
-private fun sourceDetails(rate: Int?, depth: Int?, channels: Int?) = listOfNotNull(depth?.let { "$it-bit" }, rate?.let { "$it Hz" }, channels?.let { "$it ch" }).joinToString(" / ").ifBlank { "Unknown" }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun NowPlayingScreen(path: SignalPath, track: TrackEntity?, positionMs: Long, durationMs: Long, isPlaying: Boolean, playbackError: String?, onSeek: (Long) -> Unit, onToggle: () -> Unit, previous: () -> Unit, next: () -> Unit, shuffle: () -> Unit, repeat: () -> Unit, openPath: () -> Unit, back: () -> Unit) { Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.Default.ArrowBack, "Back") } }, title = { Text("Now Playing") }) }) { padding -> Column(Modifier.padding(padding).padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { if (track != null) Artwork(track, Modifier.fillMaxWidth().aspectRatio(1f).background(AuroraPanel, RoundedCornerShape(24.dp))) else Box(Modifier.fillMaxWidth().aspectRatio(1f).background(AuroraPanel, RoundedCornerShape(24.dp)), contentAlignment = androidx.compose.ui.Alignment.Center) { Icon(Icons.Default.Album, null, Modifier.size(120.dp), tint = AuroraMint) }; Spacer(Modifier.height(28.dp)); Text(track?.title ?: "Nothing selected", style = MaterialTheme.typography.headlineSmall); Text(track?.artist ?: "Choose a track from your library", style = MaterialTheme.typography.bodyMedium); playbackError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }; val displayDuration = durationMs.takeIf { it > 0 } ?: track?.durationMs.orEmptyDuration(); if (track != null) { Slider(value = positionMs.coerceIn(0, displayDuration).toFloat(), onValueChange = { onSeek(it.toLong()) }, valueRange = 0f..displayDuration.toFloat(), enabled = displayDuration > 0); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(duration(positionMs)); Text(duration(displayDuration)) }; Row { IconButton(shuffle) { Icon(Icons.Default.Shuffle, "Shuffle") }; IconButton(previous) { Icon(Icons.Default.SkipPrevious, "Previous") }; IconButton(onToggle) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "Pause" else "Play", Modifier.size(42.dp), tint = AuroraMint) }; IconButton(next) { Icon(Icons.Default.SkipNext, "Next") }; IconButton(repeat) { Icon(Icons.Default.Repeat, "Repeat") } } }; Spacer(Modifier.height(12.dp)); OutputPill(path, openPath) } } }
-private fun Long?.orEmptyDuration() = this ?: 0L
+@Composable private fun InfoScreen(title: String, values: List<String>, back: () -> Unit) {
+    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, title = { Text(title) }) }) { padding ->
+        Column(Modifier.padding(padding).padding(20.dp)) { PathCard(title.uppercase(), values) }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun DiagnosticsScreen(state: AuroraUiState, back: () -> Unit) {
+@Composable internal fun DiagnosticsScreen(state: AuroraUiState, back: () -> Unit, openNativeDecoder: () -> Unit) {
     val events by AudioDiagnostics.events.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val playback = state.playback
@@ -159,11 +243,46 @@ private fun Long?.orEmptyDuration() = this ?: 0L
         appendLine("Route: ${state.path.output?.type ?: "unknown"}")
         events.forEach { appendLine(it) }
     }
-    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.Default.ArrowBack, "Back") } }, title = { Text("Diagnostics") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, title = { Text("Diagnostics") }) }) { padding ->
         LazyColumn(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Button(onClick = { clipboard.setText(AnnotatedString(report)) }) { Text("Copy Diagnostics") } }
+            item { Button(onClick = openNativeDecoder) { Text("Native FLAC Validation") } }
             item { PathCard("PLAYBACK", report.lines().filter { it.isNotBlank() }.take(7)) }
             item { PathCard("RECENT EVENTS", events.ifEmpty { listOf("No events recorded") }) }
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun NativeDecoderDiagnosticsScreen(back: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var report by remember { mutableStateOf<NativeFlacValidationReport?>(null) }
+    var running by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        running = true
+        scope.launch {
+            report = withContext(Dispatchers.IO) { NativeFlacValidator.validate(context, uri) }
+            running = false
+        }
+    }
+    Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, title = { Text("Native FLAC Validation") }) }) { padding ->
+        LazyColumn(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Text("Debug-only decoder diagnostic. It reads a selected FLAC with libFLAC and does not change Media3 playback.", style = MaterialTheme.typography.bodyMedium) }
+            item { Button(enabled = !running, onClick = { picker.launch(arrayOf("audio/flac", "audio/x-flac", "application/octet-stream")) }) { Text(if (running) "Validating…" else "Select FLAC File") } }
+            report?.let { result ->
+                item { Button(onClick = { clipboard.setText(AnnotatedString(result.asText())) }) { Text("Copy Report") } }
+                item { PathCard("INITIALIZATION", listOf(if (result.initialized) "Success" else "Failed", "Decoder: ${result.decoderVersion}", "Result: ${if (result.passed) "PASS — decode completed" else "FAIL"}")) }
+                item { PathCard("SOURCE / PCM", listOf("Source: ${result.sourceFormat ?: "Unavailable"}", "Decoded PCM: ${result.decodedPcmFormat ?: "Unavailable"}", "Decoded PCM frames: ${result.decodedSamples}", "Decoded bytes: ${result.decodedBytes}", "Decode duration: ${result.durationMs} ms", "PCM CRC-32: ${result.checksum ?: "Unavailable"}")) }
+                result.error?.let { error -> item { PathCard("DECODE ERROR", listOf(error)) } }
+            }
+            item { PathCard("LIMITATION", listOf("A PCM checksum verifies only Aurora's decoded app buffer. It does not establish bit-perfect speaker, Bluetooth, USB, or DAC output.")) }
+        }
+    }
+}
+
+/** Top and lateral safe drawing are owned by the root; bottom insets remain for each screen/navigation bar. */
+internal fun Modifier.auroraSafeArea(insets: WindowInsets): Modifier = windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+@Composable internal fun Modifier.auroraSafeArea(): Modifier = auroraSafeArea(WindowInsets.safeDrawing)

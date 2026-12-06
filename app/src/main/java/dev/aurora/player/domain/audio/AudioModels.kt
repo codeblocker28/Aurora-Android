@@ -15,11 +15,11 @@ data class OutputDevice(
 )
 data class SourceFormat(
     val container: String = "Unknown", val codec: String = "Unknown", val sampleRateHz: Int? = null,
-    val bitDepth: Int? = null, val channels: Int? = null, val bitrate: Int? = null
+    val bitDepth: Int? = null, val channels: Int? = null, val bitrate: Int? = null, val durationMs: Long? = null, val averageFileBitrate: Long? = null
 )
 data class SignalPath(
     val source: SourceFormat = SourceFormat(), val decoder: String = "Android decoder (exact implementation unverified)",
-    val decodedPcm: String = "Unknown", val output: OutputDevice? = null,
+    val decodedPcm: String = "Unknown", val output: OutputDevice? = null, val availableOutputs: List<OutputDevice> = emptyList(),
     val engine: PlaybackEngine = PlaybackEngine.ANDROID_STANDARD,
     val requestedSampleRateHz: Int? = null, val observedOutputSampleRateHz: Int? = null,
     val fidelity: FidelityStatus = FidelityStatus.STANDARD, val dspEnabled: Boolean = false,

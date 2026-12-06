@@ -43,4 +43,25 @@ class ControllerCommandQueueTest {
 
         assertEquals(listOf("connected:track-b"), dispatched)
     }
+
+    @Test fun `reconnection dispatches latest selection to new controller only`() {
+        val queue = ControllerCommandQueue<String>()
+        val dispatched = mutableListOf<String>()
+        queue.attach("old")
+        queue.detach()
+        queue.dispatch({ dispatched += "$it:stale-control" }, false)
+        queue.dispatch({ dispatched += "$it:selection-a" }, true)
+        queue.dispatch({ dispatched += "$it:selection-b" }, true)
+        queue.attach("new")
+        assertEquals(listOf("new:selection-b"), dispatched)
+    }
+
+    @Test fun `detach drops outdated pending controls`() {
+        val queue = ControllerCommandQueue<String>()
+        val dispatched = mutableListOf<String>()
+        queue.dispatch { dispatched += it }
+        queue.detach()
+        queue.attach("replacement")
+        assertTrue(dispatched.isEmpty())
+    }
 }

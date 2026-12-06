@@ -1,0 +1,3 @@
+# GitHub security configuration
+
+Dependabot configuration is included for Gradle and GitHub Actions. Before publication, the repository owner should inspect GitHub repository settings and enable dependency graph/review, Dependabot alerts, secret scanning, push protection and CodeQL where the account and visibility support them. Configure branch protection and review requirements on `main`. This document is guidance; none of these repository-level features has been verified as enabled in the future public repository. Do not put credentials in workflows, issues or artifacts. See [SECURITY.md](../SECURITY.md) for private reporting.

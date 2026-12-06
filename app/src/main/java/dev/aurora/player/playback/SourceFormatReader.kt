@@ -18,7 +18,7 @@ object FlacStreamInfoParser {
         val blockHeader = ByteArray(4)
         if (!input.readFully(blockHeader) || (blockHeader[0].toInt() and 0x7F) != 0) return null
         val length = ((blockHeader[1].toInt() and 0xFF) shl 16) or ((blockHeader[2].toInt() and 0xFF) shl 8) or (blockHeader[3].toInt() and 0xFF)
-        if (length < 18 || length > 16_777_215) return null
+        if (length != 34) return null
         val streamInfo = ByteArray(length)
         if (!input.readFully(streamInfo)) return null
         var packed = 0L
@@ -33,31 +33,39 @@ object FlacStreamInfoParser {
         var offset = 0
         while (offset < buffer.size) {
             val read = read(buffer, offset, buffer.size - offset)
-            if (read < 0) return false
+            if (read <= 0) return false
             offset += read
         }
         return true
     }
 }
 
+internal fun averageFileBitrate(sizeBytes: Long, durationMs: Long): Long? {
+    if (sizeBytes <= 0 || durationMs <= 0 || sizeBytes > Long.MAX_VALUE / 8000) return null
+    return (sizeBytes * 8000 / durationMs).takeIf { it > 0 }
+}
+
 /** Extracts only file metadata exposed by Android. Missing values deliberately remain null. */
 class SourceFormatReader(private val context: Context) {
     fun read(track: TrackEntity): SourceFormat = runCatching {
+        val size = runCatching { context.contentResolver.openAssetFileDescriptor(Uri.parse(track.uri), "r")?.use { it.length } }.getOrNull()
+        val average = size?.let { averageFileBitrate(it, track.durationMs) }
         val extractor = MediaExtractor()
-        extractor.setDataSource(context, Uri.parse(track.uri), emptyMap())
         try {
+            extractor.setDataSource(context, Uri.parse(track.uri), emptyMap())
             val format = (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
                 .firstOrNull { it.getString("mime")?.startsWith("audio/") == true }
             val mime = format?.getString("mime")
             val flac = context.contentResolver.openInputStream(Uri.parse(track.uri))?.use(FlacStreamInfoParser::parse)
             SourceFormat(
                 container = if (flac != null) "FLAC" else mime?.substringAfter('/')?.uppercase() ?: "Unknown",
-                codec = mime ?: "Unknown",
+                codec = if (flac != null) "audio/flac" else mime ?: "Unknown",
                 sampleRateHz = flac?.sampleRateHz ?: format?.takeIf { it.containsKey(MediaFormat.KEY_SAMPLE_RATE) }?.getInteger(MediaFormat.KEY_SAMPLE_RATE),
                 bitDepth = flac?.bitDepth,
                 channels = flac?.channels ?: format?.takeIf { it.containsKey(MediaFormat.KEY_CHANNEL_COUNT) }?.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
-                bitrate = format?.takeIf { it.containsKey(MediaFormat.KEY_BIT_RATE) }?.getInteger(MediaFormat.KEY_BIT_RATE)
+                bitrate = format?.takeIf { it.containsKey(MediaFormat.KEY_BIT_RATE) }?.getInteger(MediaFormat.KEY_BIT_RATE),
+                durationMs = track.durationMs.takeIf { it > 0 }, averageFileBitrate = average
             )
         } finally { extractor.release() }
-    }.getOrElse { SourceFormat(container = track.mimeType?.substringAfter('/')?.uppercase() ?: "Unknown", codec = track.mimeType ?: "Unknown") }
+    }.getOrElse { SourceFormat(container = track.mimeType?.substringAfter('/')?.uppercase() ?: "Unknown", codec = track.mimeType ?: "Unknown", durationMs = track.durationMs.takeIf { it > 0 }) }
 }

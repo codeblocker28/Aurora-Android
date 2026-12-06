@@ -13,7 +13,10 @@ internal class ControllerCommandQueue<C> {
     fun dispatch(command: (C) -> Unit) = dispatch(command, replacesSelection = false)
 
     fun dispatch(command: (C) -> Unit, replacesSelection: Boolean) {
-        controller?.let(command) ?: if (replacesSelection) pendingSelection = command else pendingControls.add(command)
+        controller?.let(command) ?: if (replacesSelection) {
+            pendingControls.clear()
+            pendingSelection = command
+        } else pendingControls.add(command)
     }
 
     fun attach(connectedController: C) {
@@ -27,6 +30,7 @@ internal class ControllerCommandQueue<C> {
 
     fun detach() {
         controller = null
+        pendingControls.clear()
     }
 
     fun clear() {
